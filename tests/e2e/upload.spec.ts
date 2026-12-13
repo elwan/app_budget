@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test('frontend upload facture flow', async ({ page }) => {
   await page.goto('/');
-  await page.waitForSelector('h1:has-text("Budget App")');
+  await page.waitForSelector('text=Budget App');
   // Vérifier présence des contrôles upload
   await expect(page.locator('input[type="number"]')).toBeVisible();
   await expect(page.locator('input[type="file"]')).toBeVisible();

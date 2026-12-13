@@ -1,7 +1,8 @@
-from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File
+from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
-import os, psycopg2
+import os, psycopg2, time
+import redis
 from pydantic import BaseModel
 from typing import List
 from minio import Minio
@@ -13,13 +14,72 @@ from prometheus_client import Counter, generate_latest, CONTENT_TYPE_LATEST
 from starlette.responses import Response
 
 app = FastAPI(title="Budget App API", version="0.1.0")
+origins_env = os.getenv('CORS_ORIGINS','*')
+allow_origins = [o.strip() for o in origins_env.split(',') if o.strip()]
+if allow_origins == ['*']:
+    allow_origins = ["*"]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allow_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Redis-backed rate limiter
+redis_client = redis.Redis(host=os.getenv('REDIS_HOST','redis'), port=6379, db=0, decode_responses=True)
+RATE_LIMIT = 60  # requests per minute per IP
+RATE_LIMIT_TOKEN = 120  # requests per minute per token
+
+@app.middleware("http")
+async def rate_limit_middleware(request: Request, call_next):
+    client_ip = request.client.host
+    key_ip = f"rl:ip:{client_ip}"
+    now = int(time.time())
+    pipe = redis_client.pipeline()
+    pipe.zremrangebyscore(key_ip, 0, now-60)
+    pipe.zcard(key_ip)
+    pipe.zadd(key_ip, {str(now): now})
+    pipe.expire(key_ip, 60)
+    _, count, _, _ = pipe.execute()
+    remaining_ip = max(0, RATE_LIMIT - count)
+    if count > RATE_LIMIT:
+        resp = Response(content="Too Many Requests", status_code=429)
+        resp.headers["X-RateLimit-Limit"] = str(RATE_LIMIT)
+        resp.headers["X-RateLimit-Remaining"] = "0"
+        resp.headers["Retry-After"] = "60"
+        return resp
+    # per token limit if Authorization present
+    auth = request.headers.get('authorization','')
+    token_remaining = None
+    token_limit = None
+    if auth.startswith('Bearer '):
+        token = auth.split(' ')[1]
+        # Use first 32 chars for key to avoid too long keys
+        key_tok = f"rl:tok:{token[:32]}"
+        pipe = redis_client.pipeline()
+        pipe.zremrangebyscore(key_tok, 0, now-60)
+        pipe.zcard(key_tok)
+        pipe.zadd(key_tok, {str(now): now})
+        pipe.expire(key_tok, 60)
+        _, tcount, _, _ = pipe.execute()
+        token_remaining = max(0, RATE_LIMIT_TOKEN - tcount)
+        token_limit = RATE_LIMIT_TOKEN
+        if tcount > RATE_LIMIT_TOKEN:
+            resp = Response(content="Too Many Requests", status_code=429)
+            resp.headers["X-RateLimit-Limit"] = str(RATE_LIMIT_TOKEN)
+            resp.headers["X-RateLimit-Remaining"] = "0"
+            resp.headers["Retry-After"] = "60"
+            return resp
+    response = await call_next(request)
+    # Add rate limit headers
+    response.headers["X-RateLimit-IP-Limit"] = str(RATE_LIMIT)
+    response.headers["X-RateLimit-IP-Remaining"] = str(remaining_ip)
+    if token_limit is not None:
+        response.headers["X-RateLimit-Token-Limit"] = str(token_limit)
+        response.headers["X-RateLimit-Token-Remaining"] = str(token_remaining)
+    return response
+
 security = HTTPBearer(auto_error=False)
 SECRET_KEY = os.getenv('JWT_SECRET','change-me')
 pwd_context = CryptContext(schemes=['pbkdf2_sha256'], deprecated='auto')
@@ -63,6 +123,18 @@ class ProjectOut(BaseModel):
 @app.get("/health")
 def health():
     return {"status":"ok"}
+
+@app.get("/ready")
+def ready():
+    try:
+        conn = get_conn()
+        cur = conn.cursor()
+        cur.execute("SELECT 1")
+        cur.fetchone()
+        conn.close()
+        return {"status":"ready"}
+    except Exception as e:
+        raise HTTPException(status_code=503, detail="not ready")
 
 REQUEST_COUNT = Counter('http_requests_total','Total HTTP requests', ['method','endpoint'])
 
@@ -142,6 +214,55 @@ def list_projects(user=Depends(get_current_user)):
     rows = cur.fetchall()
     conn.close()
     return [{"id":r[0],"name":r[1],"category":r[2],"budget_initial_xof":float(r[3] or 0),"advance_xof":float(r[4] or 0),"remaining_xof":float(r[5] or 0),"status":r[6]} for r in rows]
+
+class ProjectCreate(BaseModel):
+    name: str
+    category: str | None = None
+    budget_initial_xof: float = 0.0
+    advance_xof: float = 0.0
+    status: str | None = "active"
+
+class TransactionCreate(BaseModel):
+    project_id: int
+    description: str
+    amount_xof: float
+    transaction_date: str
+    currency: str = "XOF"
+@app.post("/transactions")
+def create_transaction(payload: TransactionCreate, user=Depends(get_current_user)):
+    # Vérifier accès projet
+    require_project_access(payload.project_id, user)
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("""
+        INSERT INTO transactions (project_id, description, amount_xof, transaction_date, currency)
+        VALUES (%s,%s,%s,%s,%s)
+        RETURNING id
+    """, (payload.project_id, payload.description, payload.amount_xof, payload.transaction_date, payload.currency))
+    tx_id = cur.fetchone()[0]
+    conn.commit()
+    conn.close()
+    return {"id":tx_id, "project_id":payload.project_id, "description":payload.description,
+            "amount_xof":payload.amount_xof, "transaction_date":payload.transaction_date, "currency":payload.currency}
+
+@app.post("/projects", response_model=ProjectOut)
+def create_project(payload: ProjectCreate, user=Depends(get_current_user)):
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("""
+        INSERT INTO projects (name, category, budget_initial_xof, advance_xof, remaining_xof, status)
+        VALUES (%s,%s,%s,%s,%s,%s)
+        RETURNING id
+    """, (payload.name, payload.category, payload.budget_initial_xof, payload.advance_xof,
+          payload.budget_initial_xof - payload.advance_xof, payload.status))
+    project_id = cur.fetchone()[0]
+    cur.execute("INSERT INTO project_members(project_id,user_id,role) VALUES (%s,%s,'owner') ON CONFLICT DO NOTHING",
+                (project_id, user["user_id"]))
+    conn.commit()
+    conn.close()
+    return {"id":project_id,"name":payload.name,"category":payload.category,
+            "budget_initial_xof":float(payload.budget_initial_xof),"advance_xof":float(payload.advance_xof),
+            "remaining_xof":float(payload.budget_initial_xof - payload.advance_xof),"status":payload.status}
 
 @app.get("/projects/{project_id}")
 def get_project(project_id:int, user=Depends(get_current_user)):

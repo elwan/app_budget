@@ -1,68 +1,55 @@
-# Runbook Production
+# Production Runbook – Budget App
 
 ## Prérequis
-Docker Compose, domaine HTTPS, secrets Vault
-
-## Variables
-```bash
-JWT_SECRET=...
-DATABASE_URL=postgresql://user:pass@db:5432/budget_app
-MINIO_ACCESS_KEY=...
-MINIO_SECRET_KEY=...
-```
+- Docker + Docker Compose
+- Variables d’environnement dans `.env.prod`
 
 ## Déploiement
 ```bash
-# Dev
- docker compose up -d
-
-# Prod avec frontend Nginx multi-stage
- docker compose --profile prod up -d --build
-
-# Ops backup
- docker compose --profile ops up -d
+cp .env.example .env.prod
+# éditer JWT_SECRET, DB_PASSWORD, MINIO creds
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
-## Images
-* Backend : `docker.io/library/budget_app-backend:latest`
-* Frontend prod : `docker.io/library/budget_app-frontend-prod:latest`
-* Push Docker Hub via CI sur main
+## Services
+- Backend : `budget_app-backend` → http://localhost:8000
+- Frontend prod : Nginx → http://localhost:8080
+- DB : Postgres 16
+- MinIO : 9000/9001
+- Redis : 6379
+- Prometheus : 9090
+- Grafana : 3000
 
-## Migrations
+## Santé
 ```bash
-docker compose exec db psql -U postgres -d budget_app -f migrations/01_schema.sql
-docker compose exec db psql -U postgres -d budget_app -f migrations/02_users.sql
+curl http://localhost:8000/health
+curl http://localhost:8000/ready
 ```
 
 ## Backup
-Cron quotidien `0 2 * * *` dans conteneur `backup`
-* Dump SQL + custom `-Fc`
-* Stockage : `./backups`
-* Rétention : 7 jours automatique
 ```bash
-docker compose exec backup sh /infra/backup.sh
+docker compose --profile ops up -d backup
+```
+Backups dans `./backups` avec rétention 7 jours.
+
+## Sécurité
+- JWT_SECRET fort
+- Rate limiting activé
+- CORS restreint en prod
+- Secrets via .env, jamais en code
+
+## Mise à jour
+```bash
+git pull
+docker compose up -d --build
 ```
 
 ## Monitoring
-* Health: GET /health
-* Logs : json-file max-size 10m max-file 3
-* MinIO console: http://localhost:9001
-* Prometheus: http://localhost:9090
-* Grafana: http://localhost:3000
-
-## Optimisations
-* Build cache BuildKit pip/npm
-* Multi-stage frontend Nginx
-* Restart unless-stopped
-* Healthchecks db/backend/frontend
+Grafana admin/admin, datasource Prometheus.
+Métriques : `http_requests_total`, rate limit headers.
 
 ## Rollback
 ```bash
 docker compose down
-docker compose up -d --build
+docker compose up -d $(docker compose ps -q)
 ```
-
-## Sécurité
-* Rotation JWT_SECRET trimestrielle
-* Backup chiffré
-* Accès RBAC vérifié
