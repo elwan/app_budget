@@ -1,0 +1,234 @@
+from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.middleware.cors import CORSMiddleware
+import os, psycopg2
+from pydantic import BaseModel
+from typing import List
+from minio import Minio
+from minio.error import S3Error
+from datetime import datetime, timedelta
+import jwt
+from passlib.context import CryptContext
+from prometheus_client import Counter, generate_latest, CONTENT_TYPE_LATEST
+from starlette.responses import Response
+
+app = FastAPI(title="Budget App API", version="0.1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+security = HTTPBearer(auto_error=False)
+SECRET_KEY = os.getenv('JWT_SECRET','change-me')
+pwd_context = CryptContext(schemes=['pbkdf2_sha256'], deprecated='auto')
+
+def get_conn():
+    dsn = os.getenv('DATABASE_URL','postgresql://postgres:postgres@db:5432/budget_app')
+    return psycopg2.connect(dsn)
+
+def create_token(user_id:int):
+    payload = {"sub":user_id,"exp":datetime.utcnow()+timedelta(days=7)}
+    return jwt.encode(payload, SECRET_KEY, algorithm="HS256")
+
+def get_current_user(creds: HTTPAuthorizationCredentials = Depends(security)):
+    if not creds:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing token")
+    try:
+        data = jwt.decode(creds.credentials, SECRET_KEY, algorithms=["HS256"])
+        return {"user_id":data["sub"]}
+    except:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
+
+def require_project_access(project_id:int, user=Depends(get_current_user)):
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("SELECT 1 FROM project_members WHERE project_id=%s AND user_id=%s", (project_id, user["user_id"]))
+    if not cur.fetchone():
+        conn.close()
+        raise HTTPException(status_code=403, detail="No access")
+    conn.close()
+    return True
+
+class ProjectOut(BaseModel):
+    id: int
+    name: str
+    category: str | None
+    budget_initial_xof: float
+    advance_xof: float
+    remaining_xof: float
+    status: str | None
+
+@app.get("/health")
+def health():
+    return {"status":"ok"}
+
+REQUEST_COUNT = Counter('http_requests_total','Total HTTP requests', ['method','endpoint'])
+
+@app.middleware('http')
+async def metrics_middleware(request, call_next):
+    REQUEST_COUNT.labels(method=request.method, endpoint=request.url.path).inc()
+    response = await call_next(request)
+    return response
+
+@app.get('/metrics')
+def metrics():
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+class UserRegister(BaseModel):
+    email: str
+    password: str
+    full_name: str | None = None
+
+class UserLogin(BaseModel):
+    email: str
+    password: str
+
+@app.post("/auth/register")
+def register(user: UserRegister):
+    conn = get_conn()
+    cur = conn.cursor()
+    try:
+        pwd_hash = pwd_context.hash(user.password)
+        cur.execute("INSERT INTO users(email,password_hash,full_name) VALUES (%s,%s,%s) RETURNING id", (user.email, pwd_hash, user.full_name))
+        user_id = cur.fetchone()[0]
+        # Auto-join first project as owner if exists
+        cur.execute("SELECT id FROM projects ORDER BY id LIMIT 1")
+        row = cur.fetchone()
+        if row:
+            cur.execute("INSERT INTO project_members(project_id,user_id,role) VALUES (%s,%s,'owner') ON CONFLICT DO NOTHING", (row[0], user_id))
+        conn.commit()
+    except psycopg2.IntegrityError:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Email already registered")
+    conn.close()
+    token = create_token(user_id)
+    return {"access_token":token,"token_type":"bearer"}
+
+@app.post("/auth/login")
+def login(user: UserLogin):
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("SELECT id,password_hash FROM users WHERE email=%s", (user.email,))
+    row = cur.fetchone()
+    conn.close()
+    if not row or not pwd_context.verify(user.password, row[1]):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+    token = create_token(row[0])
+    return {"access_token":token,"token_type":"bearer"}
+
+@app.get("/me")
+def me(user=Depends(get_current_user)):
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("SELECT id,email,full_name,created_at FROM users WHERE id=%s", (user["user_id"],))
+    row = cur.fetchone()
+    conn.close()
+    if not row:
+        raise HTTPException(404,"User not found")
+    return {"id":row[0],"email":row[1],"full_name":row[2],"created_at":row[3]}
+
+@app.get("/projects", response_model=List[ProjectOut])
+def list_projects(user=Depends(get_current_user)):
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT p.id,p.name,p.category,p.budget_initial_xof,p.advance_xof,p.remaining_xof,p.status
+        FROM projects p
+        JOIN project_members pm ON pm.project_id=p.id
+        WHERE pm.user_id=%s
+    """, (user["user_id"],))
+    rows = cur.fetchall()
+    conn.close()
+    return [{"id":r[0],"name":r[1],"category":r[2],"budget_initial_xof":float(r[3] or 0),"advance_xof":float(r[4] or 0),"remaining_xof":float(r[5] or 0),"status":r[6]} for r in rows]
+
+@app.get("/projects/{project_id}")
+def get_project(project_id:int, user=Depends(get_current_user)):
+    require_project_access(project_id, user)
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("SELECT id,name,category,budget_initial_xof,advance_xof,remaining_xof,status FROM projects WHERE id=%s", (project_id,))
+    row = cur.fetchone()
+    conn.close()
+    if not row:
+        raise HTTPException(404, "Not found")
+    return {"id":row[0],"name":row[1],"category":row[2],"budget_initial_xof":float(row[3] or 0),"advance_xof":float(row[4] or 0),"remaining_xof":float(row[5] or 0),"status":row[6]}
+
+@app.get("/transactions")
+def list_transactions(user=Depends(get_current_user)):
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT t.id, t.description, t.amount_xof, t.transaction_date, p.name
+        FROM transactions t
+        JOIN projects p ON p.id=t.project_id
+        JOIN project_members pm ON pm.project_id=p.id
+        WHERE pm.user_id=%s
+        ORDER BY t.transaction_date DESC
+    """, (user["user_id"],))
+    rows = cur.fetchall()
+    conn.close()
+    return [{"id":r[0],"description":r[1],"amount_xof":float(r[2] or 0),"transaction_date":str(r[3]),"project":r[4]} for r in rows]
+
+@app.get("/reports/summary")
+def summary(user=Depends(get_current_user)):
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("SELECT COALESCE(SUM(budget_initial_xof),0) FROM projects p JOIN project_members pm ON pm.project_id=p.id WHERE pm.user_id=%s", (user["user_id"],))
+    total_budget = cur.fetchone()[0]
+    cur.execute("SELECT COALESCE(SUM(t.amount_xof),0) FROM transactions t JOIN projects p ON p.id=t.project_id JOIN project_members pm ON pm.project_id=p.id WHERE pm.user_id=%s", (user["user_id"],))
+    total_spent = cur.fetchone()[0]
+    conn.close()
+    return {"total_budget":float(total_budget),"total_spent":float(total_spent),"deficit":float(total_spent-total_budget)}
+
+@app.post("/transactions/{tid}/document")
+def upload_document(tid:int, file:UploadFile = File(...), user=Depends(get_current_user)):
+    # Vérifier accès au projet lié à la transaction
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("SELECT project_id FROM transactions WHERE id=%s", (tid,))
+    row = cur.fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    project_id = row[0]
+    require_project_access(project_id, user)
+    client = Minio(
+        os.getenv('MINIO_ENDPOINT','minio:9000'),
+        access_key=os.getenv('MINIO_ACCESS_KEY','minioadmin'),
+        secret_key=os.getenv('MINIO_SECRET_KEY','minioadmin'),
+        secure=False
+    )
+    bucket = "documents"
+    try:
+        client.make_bucket(bucket)
+    except S3Error:
+        pass
+    # Nettoyer le nom de fichier
+    safe_name = f"{tid}/{int(datetime.utcnow().timestamp())}_{file.filename}"
+    client.put_object(bucket, safe_name, file.file, length=-1, part_size=10*1024*1024)
+    file_url = f"{os.getenv('MINIO_ENDPOINT','minio:9000')}/{bucket}/{safe_name}"
+    cur.execute(
+        "INSERT INTO documents(transaction_id, file_url, mime_type) VALUES (%s,%s,%s) RETURNING id",
+        (tid, file_url, file.content_type)
+    )
+    doc_id = cur.fetchone()[0]
+    conn.commit()
+    conn.close()
+    return {"document_id":doc_id,"transaction_id":tid,"filename":file.filename,"url":file_url,"status":"uploaded"}
+
+@app.get("/transactions/{tid}/documents")
+def list_documents(tid:int, user=Depends(get_current_user)):
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("SELECT project_id FROM transactions WHERE id=%s", (tid,))
+    row = cur.fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    require_project_access(row[0], user)
+    cur.execute("SELECT id, file_url, mime_type FROM documents WHERE transaction_id=%s", (tid,))
+    docs = [{"id":r[0],"url":r[1],"mime_type":r[2]} for r in cur.fetchall()]
+    conn.close()
+    return docs

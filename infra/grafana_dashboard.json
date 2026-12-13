@@ -1,0 +1,21 @@
+{
+  "dashboard": {
+    "title": "Budget App Monitoring",
+    "panels": [
+      {
+        "title": "HTTP Requests Total",
+        "type": "stat",
+        "targets": [{
+          "expr": "sum(http_requests_total)"
+        }]
+      },
+      {
+        "title": "Requests by Endpoint",
+        "type": "table",
+        "targets": [{
+          "expr": "http_requests_total"
+        }]
+      }
+    ]
+  }
+}

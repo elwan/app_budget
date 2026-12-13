@@ -1,0 +1,7 @@
+{
+  "expo": {
+    "name": "budget-app-mobile",
+    "slug": "budget-app-mobile",
+    "platforms": ["ios","android"]
+  }
+}

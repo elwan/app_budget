@@ -1,0 +1,14 @@
+services:
+  backend:
+    environment:
+      - ENVIRONMENT=production
+    volumes: []
+    # No dev volume mount
+
+  frontend:
+    profiles: []
+    # Disable dev frontend in prod
+
+  frontend-prod:
+    profiles: []
+    # Enable prod frontend

@@ -1,0 +1,6 @@
+FROM alpine:3.19
+RUN apk add --no-cache bash dcron postgresql-client tzdata
+COPY backup.sh /infra/backup.sh
+RUN chmod +x /infra/backup.sh
+VOLUME /backups
+CMD ["sh", "-c", "echo '0 2 * * * /infra/backup.sh' | crontab - && crond -b && sleep infinity"]
