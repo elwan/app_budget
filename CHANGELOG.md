@@ -1,30 +1,21 @@
 # Changelog
 
-## v1.1.0 - 2026-12-15
-### Ajouté
-- Traefik TLS, docker-compose.prod.yml
-- k6 load tests health et auth
-- Tests mocks MinIO/psycopg2, coverage 82%
-- UX rate limit headers, filtres montant transactions
-- Mobile React Navigation + recherche projets
+## v1.2.1 - 2026-12-15
+### Ajouts
+- TLS self-signed avec Traefik provider file
+- Frontend Vite allowed hosts pour budget.local / api.budget.local
+- Infra dynamic.yml + certificats self-signed
+- ETL prod chargé : 40 projets, 57 transactions
+- PWA offline, mobile React Navigation, rate-limit Redis persistant
 
-### Corrigé
-- Healthcheck backend verrouillé
-- Mobile duplicate list
+### Modifications
+- docker-compose.prod.yml : Traefik file provider, backend/frontend sans labels Docker
+- Vite config allowedHosts étendu
 
-## v1.0.0 - 2026-12-13
-### Ajouté
-- PWA service worker + manifest
-- Mobile bottom tabs avec badges statut
-- Dashboard chart dépenses mensuelles
-- Filtres date Transactions
-- Rate limiting headers
-- Production runbook, .env.example
+### Corrections
+- Host bloqué Vite résolu
+- Traefik 404 résolu via provider file
 
-### Corrigé
-- E2E tests stabilisés
-- CORS configurable
-
-### Prochain
-- React Navigation officielle
-- SSL/TLS prod
+### Sécurité
+- Rate-limit IP 60/min, token 120/min avec headers
+- JWT + RBAC opérationnels
