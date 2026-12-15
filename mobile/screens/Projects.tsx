@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, FlatList, Button, StyleSheet } from 'react-native';
+import React, { useEffect, useState, useMemo } from 'react';
+import { View, Text, FlatList, Button, StyleSheet, TextInput } from 'react-native';
 
 export default function ProjectsScreen({ token, onLogout }: any) {
   const [projects, setProjects] = useState<any[]>([]);
   const [txs, setTxs] = useState<any[]>([]);
+  const [query, setQuery] = useState('');
   const API = 'http://localhost:8000';
 
   useEffect(() => {
@@ -21,11 +22,16 @@ export default function ProjectsScreen({ token, onLogout }: any) {
     return m[s.toLowerCase()] || '#64748b';
   };
 
+  const filteredProjects = useMemo(() =>
+    projects.filter(p => p.name.toLowerCase().includes(query.toLowerCase())),
+  [projects, query]);
+
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Projets</Text>
+      <TextInput placeholder="Rechercher projet" value={query} onChangeText={setQuery} style={styles.input} />
       <FlatList
-        data={projects}
+        data={filteredProjects}
         keyExtractor={i => String(i.id)}
         renderItem={({item}) => (
           <View style={styles.card}>
@@ -39,17 +45,7 @@ export default function ProjectsScreen({ token, onLogout }: any) {
       />
       <Text style={{fontSize:18, marginTop:20, marginBottom:10}}>Transactions récentes</Text>
       <FlatList
-        data={txs}
-        keyExtractor={i => String(i.id)}
-        renderItem={({item}) => (
-          <View style={{marginVertical:6}}>
-            <Text>{item.project} : {item.description} - {item.amount_xof} XOF</Text>
-          </View>
-        )}
-      />
-      <Text style={{fontSize:18, marginTop:20, marginBottom:10}}>Transactions récentes</Text>
-      <FlatList
-        data={txs}
+        data={txs.slice(0,10)}
         keyExtractor={i => String(i.id)}
         renderItem={({item}) => (
           <View style={{marginVertical:6}}>
@@ -65,6 +61,7 @@ export default function ProjectsScreen({ token, onLogout }: any) {
 const styles = StyleSheet.create({
   container:{padding:20},
   title:{fontSize:20, marginBottom:10},
+  input:{borderWidth:1, borderColor:'#cbd5e1', marginBottom:10, padding:10, borderRadius:8},
   card:{marginVertical:8, padding:10, backgroundColor:'#f1f5f9', borderRadius:8},
   name:{fontWeight:'600'},
   badge:{alignSelf:'flex-start', paddingHorizontal:8, paddingVertical:2, borderRadius:6, marginTop:4},

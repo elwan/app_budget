@@ -22,8 +22,11 @@ function App() {
   const [txSearch, setTxSearch] = useState('')
   const [txDateFrom, setTxDateFrom] = useState('')
   const [txDateTo, setTxDateTo] = useState('')
+  const [txAmountMin, setTxAmountMin] = useState('')
+  const [txAmountMax, setTxAmountMax] = useState('')
   const [txPage, setTxPage] = useState(1)
   const pageSize = 10
+  const [rateInfo, setRateInfo] = useState({ipRemaining:'-', tokenRemaining:'-'})
 
   useEffect(()=>{
     fetch('http://localhost:8000/auth/login', {
@@ -36,9 +39,15 @@ function App() {
   useEffect(()=>{
     if(!token) return
     const headers = {Authorization:`Bearer ${token}`}
-    fetch('http://localhost:8000/projects',{headers}).then(r=>r.json()).then(setProjects)
-    fetch('http://localhost:8000/reports/summary',{headers}).then(r=>r.json()).then(setSummary)
-    fetch('http://localhost:8000/transactions',{headers}).then(r=>r.json()).then(setTransactions)
+    const updateRate = (r:Response) => {
+      setRateInfo({
+        ipRemaining: r.headers.get('X-RateLimit-IP-Remaining') ?? '-',
+        tokenRemaining: r.headers.get('X-RateLimit-Token-Remaining') ?? '-'
+      })
+    }
+    fetch('http://localhost:8000/projects',{headers}).then(r=>{updateRate(r); return r.json()}).then(setProjects)
+    fetch('http://localhost:8000/reports/summary',{headers}).then(r=>{updateRate(r); return r.json()}).then(setSummary)
+    fetch('http://localhost:8000/transactions',{headers}).then(r=>{updateRate(r); return r.json()}).then(setTransactions)
   },[token])
 
   const loadDocs = async (tid:number) => {
@@ -71,14 +80,18 @@ function App() {
 
   const filteredTx = useMemo(()=>{
     const q = txSearch.toLowerCase()
+    const min = txAmountMin ? Number(txAmountMin) : null
+    const max = txAmountMax ? Number(txAmountMax) : null
     return transactions.filter(t=>{
       const matches = t.description.toLowerCase().includes(q) || t.project.toLowerCase().includes(q)
       if(!matches) return false
       if(txDateFrom && t.transaction_date < txDateFrom) return false
       if(txDateTo && t.transaction_date > txDateTo) return false
+      if(min !== null && t.amount_xof < min) return false
+      if(max !== null && t.amount_xof > max) return false
       return true
     })
-  }, [transactions, txSearch, txDateFrom, txDateTo])
+  }, [transactions, txSearch, txDateFrom, txDateTo, txAmountMin, txAmountMax])
   const pagedTx = useMemo(()=>{
     const start = (txPage-1)*pageSize
     return filteredTx.slice(start, start+pageSize)
@@ -104,7 +117,10 @@ function App() {
     <div className={dark ? 'min-h-screen bg-slate-900 text-slate-100' : 'min-h-screen bg-slate-50 text-slate-800'}>
       <header className="bg-slate-900 text-white p-4 flex justify-between items-center">
         <span className="font-semibold">Budget App</span>
-        <button onClick={()=>setDark(!dark)} className="px-3 py-1 rounded bg-slate-700 hover:bg-slate-600">{dark ? '☀️' : '🌙'}</button>
+        <div className="flex items-center gap-4">
+          <span className="text-xs opacity-80">IP: {rateInfo.ipRemaining} / Token: {rateInfo.tokenRemaining}</span>
+          <button onClick={()=>setDark(!dark)} className="px-3 py-1 rounded bg-slate-700 hover:bg-slate-600">{dark ? '☀️' : '🌙'}</button>
+        </div>
       </header>
       <div className="flex">
         <aside className={dark ? 'w-60 bg-slate-800 min-h-screen p-4' : 'w-60 bg-slate-200 min-h-screen p-4'}>
@@ -213,6 +229,8 @@ function App() {
                 <input placeholder="Filtrer description / projet" value={txSearch} onChange={e=>setTxSearch(e.target.value)} className="border rounded p-2 flex-1 min-w-[200px]"/>
                 <input type="date" value={txDateFrom} onChange={e=>setTxDateFrom(e.target.value)} className="border rounded p-2"/>
                 <input type="date" value={txDateTo} onChange={e=>setTxDateTo(e.target.value)} className="border rounded p-2"/>
+                <input placeholder="Montant min" type="number" value={txAmountMin} onChange={e=>setTxAmountMin(e.target.value)} className="border rounded p-2 w-32"/>
+                <input placeholder="Montant max" type="number" value={txAmountMax} onChange={e=>setTxAmountMax(e.target.value)} className="border rounded p-2 w-32"/>
                 <button onClick={()=>setShowNewTx(s=>!s)} className="text-sm bg-slate-900 text-white px-3 py-1 rounded">{showNewTx?'Annuler':'Nouvelle transaction'}</button>
                 <button onClick={exportTxCsv} className="text-sm bg-slate-900 text-white px-3 py-1 rounded">Exporter CSV</button>
               </div>
