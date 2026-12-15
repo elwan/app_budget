@@ -1,14 +1,47 @@
 services:
+  traefik:
+    image: traefik:v3.0
+    command:
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+      - "--certificatesresolvers.letsencrypt.acme.email=admin@example.com"
+      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+      - "--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+      - "./infra/acme.json:/letsencrypt/acme.json"
+    networks:
+      - web
+
   backend:
+    image: budget_app-backend:latest
     environment:
-      - ENVIRONMENT=production
-    volumes: []
-    # No dev volume mount
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/budget_app
+      REDIS_HOST: redis
+      MINIO_ENDPOINT: minio:9000
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.backend.rule=Host(`api.budget.local`)"
+      - "traefik.http.routers.backend.entrypoints=websecure"
+      - "traefik.http.routers.backend.tls.certresolver=letsencrypt"
+    networks:
+      - web
 
   frontend:
-    profiles: []
-    # Disable dev frontend in prod
+    image: budget_app-frontend:latest
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.frontend.rule=Host(`budget.local`)"
+      - "traefik.http.routers.frontend.entrypoints=websecure"
+      - "traefik.http.routers.frontend.tls.certresolver=letsencrypt"
+    networks:
+      - web
 
-  frontend-prod:
-    profiles: []
-    # Enable prod frontend
+networks:
+  web:
+    external: true
