@@ -63,6 +63,7 @@ function AuthenticatedTabs({ token, onLogout }: { token: string; onLogout: () =>
 
 export default function App() {
   const [token, setToken] = useState<string|null>(null);
+  const [offline, setOffline] = useState(false);
 
   useEffect(()=>{
     AsyncStorage.getItem('token').then(t=>{ if(t) setToken(t); });
@@ -72,6 +73,14 @@ export default function App() {
     if(token) AsyncStorage.setItem('token', token);
     else AsyncStorage.removeItem('token');
   },[token]);
+
+  useEffect(()=>{
+    const check = () => setOffline(!navigator.onLine);
+    // @ts-ignore
+    if (typeof navigator !== 'undefined') {
+      check();
+    }
+  },[]);
 
   if(!token){
     return <LoginScreen onLogin={setToken} />;
