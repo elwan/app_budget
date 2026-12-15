@@ -6,6 +6,6 @@ export default defineConfig({
   server: { 
     port: 5173,
     host: '0.0.0.0',
-    allowedHosts: ['frontend', 'host.docker.internal', 'localhost']
+    allowedHosts: ['frontend', 'host.docker.internal', 'localhost', 'budget.local', 'api.budget.local']
   }
 })

@@ -1,0 +1,48 @@
+http:
+  routers:
+    frontend:
+      rule: Host(`budget.local`)
+      service: frontend
+      entryPoints:
+        - websecure
+      tls: {}
+    frontend-http:
+      rule: Host(`budget.local`)
+      service: frontend
+      entryPoints:
+        - web
+      middlewares:
+        - redirect-to-https
+    backend:
+      rule: Host(`api.budget.local`)
+      service: backend
+      entryPoints:
+        - websecure
+      tls: {}
+    backend-http:
+      rule: Host(`api.budget.local`)
+      service: backend
+      entryPoints:
+        - web
+      middlewares:
+        - redirect-to-https
+  services:
+    frontend:
+      loadBalancer:
+        servers:
+          - url: http://budget_app-frontend-1:5173
+    backend:
+      loadBalancer:
+        servers:
+          - url: http://budget_app-backend-1:8000
+  middlewares:
+    redirect-to-https:
+      redirectScheme:
+        scheme: https
+        permanent: true
+tls:
+  certificates:
+    - certFile: /certs/budget.local.crt
+      keyFile: /certs/budget.local.key
+      stores:
+        - default
