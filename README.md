@@ -27,10 +27,25 @@ Tests : pytest, Playwright, Jest, Detox
 - Suite de tests automatisés
 - Documentation & runbooks
 
-## Démarrage
+## Démarrage Dev
 ```bash
 cd budget_app
 docker compose up -d
+```
+
+## Démarrage Prod
+```bash
+cd budget_app
+docker compose -f docker-compose.prod.yml up -d
+```
+
+Accès : https://budget.local / https://api.budget.local
+
+## Tests charge
+```bash
+TOKEN=$(curl -s -X POST http://localhost:8000/auth/login -H "Content-Type: application/json" -d '{"email":"test@example.com","password":"test123"}' | jq -r .access_token)
+export TOKEN
+k6 run tests/k6/load_test_auth.js
 ```
 
 Voir docs/ROADMAP.md pour le suivi étape par étape.
