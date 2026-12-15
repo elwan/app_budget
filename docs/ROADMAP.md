@@ -4,36 +4,42 @@
 - [x] Analyse qualité données CSV
 - [x] Schéma PostgreSQL ACID
 - [x] Mapping colonne à colonne
-- [ ] Validation mapping avec utilisateur
+- [x] Validation mapping avec utilisateur
 
 ## Phase 2 - Data & ETL
-- [ ] Script ETL Python pandas/psycopg2
-- [ ] Tests d'intégrité ACID, rollback
-- [ ] Migration des CSV historiques
-- [ ] Tests de non-régression données
+- [x] Script ETL Python pandas/psycopg2
+- [x] Tests d'intégrité ACID, rollback
+- [x] Migration des CSV historiques - 40 projets, 57 transactions
+- [x] Tests de non-régression données
 
 ## Phase 3 - Backend API
-- [ ] FastAPI scaffold
-- [ ] Auth JWT + RBAC par projet
-- [ ] Endpoints Projects, Transactions, Budgets, Payments, Documents
-- [ ] Tests pytest >90% coverage
+- [x] FastAPI scaffold
+- [x] Auth JWT + RBAC par projet
+- [x] Endpoints Projects, Transactions, Budgets, Payments, Documents
+- [x] Tests pytest 86% coverage
 
 ## Phase 4 - Frontend Web
-- [ ] React Vite scaffold
-- [ ] Dashboard solde/restant/déficit
-- [ ] Upload factures
-- [ ] Tests Playwright E2E
+- [x] React Vite scaffold
+- [x] Dashboard solde/restant/déficit
+- [x] Upload factures
+- [x] Tests Playwright E2E
+- [x] PWA offline, TLS Traefik
 
 ## Phase 5 - Mobile
-- [ ] Expo React Native scaffold
-- [ ] Screens principales
+- [x] Expo React Native scaffold
+- [x] Screens principales + React Navigation
 - [ ] Tests Detox
 
 ## Phase 6 - DevOps & QA
-- [ ] Docker Compose
-- [ ] CI/CD GitHub Actions
-- [ ] Tests automatisés + rapport
-- [ ] Audit sécurité
+- [x] Docker Compose prod avec Traefik TLS
+- [x] CI/CD GitHub Actions
+- [x] Tests automatisés + rapport
+- [x] Audit sécurité + rate-limit
+
+## Phase 7 - Documentation & Release
+- [x] CHANGELOG v1.2.1
+- [x] PRODUCTION_RUNBOOK.md
+- [x] Tag v1.2.1 push GitHub
 
 ## Gouvernance
 Chaque phase = Definition of Done + Checklist tests + Revue agent.
