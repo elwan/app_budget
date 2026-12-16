@@ -24,6 +24,7 @@ function App() {
   const [newProject, setNewProject] = useState({name:'', category:'', budget_initial_xof:0, advance_xof:0, parent_id:null, budget_currency:'XOF', advance_currency:'XOF'})
   const [showNewTx, setShowNewTx] = useState(false)
   const [newTx, setNewTx] = useState({project_id:1, description:'', amount_xof:0, transaction_date:'', currency:'XOF', tags:'', transaction_type:'simple', recurrence_frequency:'', payment_method_id:null, payee_id:null})
+  const [newTxFile, setNewTxFile] = useState<File|null>(null)
   const [txSearch, setTxSearch] = useState('')
   const [txDateFrom, setTxDateFrom] = useState('')
   const [txDateTo, setTxDateTo] = useState('')
@@ -307,6 +308,7 @@ function App() {
                   const spent = projectSpentMap.get(p.id) || 0
                   const budget = p.budget_initial_xof
                   const pct = budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0
+                  const [projFile, setProjFile] = React.useState<File|null>(null)
                   return <li key={p.id} className="p-3">
                     <div className="flex justify-between items-center mb-1">
                       <span className="font-medium">{p.parent_id ? '↳ ' : ''}{p.name}{p.parent_id ? ` (parent ${projects.find(pp=>pp.id===p.parent_id)?.name})` : ''}</span>
@@ -316,7 +318,11 @@ function App() {
                     <div className="w-full bg-slate-300 rounded h-2 overflow-hidden">
                       <div className="h-2 bg-blue-500" style={{width: `${pct}%`}}></div>
                     </div>
-                    <div className="text-right text-xs mt-1">{pct}% utilisé</div>
+                    <div className="text-right text-xs mt-1 mb-2">{pct}% utilisé</div>
+                    <div className="flex gap-2 items-center">
+                      <input type="file" onChange={e=>setProjFile(e.target.files?.[0]||null)} className="text-xs"/>
+                      <button onClick={async()=>{ if(!projFile) return; const form=new FormData(); form.append('file', projFile); const r=await fetch(`https://api.budget.local/projects/${p.id}/document`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form}); if(r.ok){ alert('Document uploadé'); setProjFile(null) } else alert('Erreur upload') }} className="text-xs bg-slate-700 text-white px-2 py-1 rounded">Uploader doc</button>
+                    </div>
                   </li>
                 })}
               </ul>
@@ -391,12 +397,24 @@ function App() {
                       <option value="">— Contrepartie —</option>
                       {payees.map(p=> <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
+                    <input type="file" onChange={e=>setNewTxFile(e.target.files?.[0]||null)} className="border rounded p-2 col-span-2"/>
                   </div>
                   <button onClick={async()=>{
                     const payload = {...newTx, tags: newTx.tags ? newTx.tags.split(',').map(t=>t.trim()).filter(Boolean) : []}
                     const r = await fetch('https://api.budget.local/transactions',{method:'POST',headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`}, body:JSON.stringify(payload)})
-                    if(r.ok){ setShowNewTx(false); setNewTx({project_id:1, description:'', amount_xof:0, transaction_date:'', currency:'XOF', tags:'', transaction_type:'simple', recurrence_frequency:'', payment_method_id:null, payee_id:null}); fetch('https://api.budget.local/transactions',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setTransactions) }
-                    else alert('Erreur création')
+                    if(r.ok){
+                      const created = await r.json()
+                      const txId = created.id
+                      if(newTxFile){
+                        const form = new FormData()
+                        form.append('file', newTxFile)
+                        await fetch(`https://api.budget.local/transactions/${txId}/document`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form})
+                      }
+                      setShowNewTx(false)
+                      setNewTx({project_id:1, description:'', amount_xof:0, transaction_date:'', currency:'XOF', tags:'', transaction_type:'simple', recurrence_frequency:'', payment_method_id:null, payee_id:null})
+                      setNewTxFile(null)
+                      fetch('https://api.budget.local/transactions',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setTransactions)
+                    } else alert('Erreur création')
                   }} className="mt-2 bg-slate-900 text-white px-4 py-2 rounded">Créer transaction</button>
                 </div>
               )}
