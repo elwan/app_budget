@@ -433,10 +433,13 @@ function App() {
                       <th className="p-2 text-left">Tags</th>
                       <th className="p-2 text-left">Date</th>
                       <th className="p-2 text-left">Projet</th>
+                      <th className="p-2 text-left">Document</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {pagedTx.map(t=>(
+                    {pagedTx.map(t=>{
+                      const [txFile, setTxFile] = React.useState<File|null>(null)
+                      return (
                       <tr key={t.id} className={dark ? 'border-t border-slate-700' : 'border-t'}>
                         <td className="p-2">{t.id}</td>
                         <td className="p-2">{t.description}</td>
@@ -449,8 +452,12 @@ function App() {
                         <td className="p-2">{Array.isArray(t.tags) ? t.tags.join(', ') : ''}</td>
                         <td className="p-2">{t.transaction_date}</td>
                         <td className="p-2">{t.project}</td>
+                        <td className="p-2">
+                          <input type="file" onChange={e=>setTxFile(e.target.files?.[0]||null)} className="text-xs"/>
+                          <button onClick={async()=>{ if(!txFile) return; const form=new FormData(); form.append('file', txFile); const r=await fetch(`https://api.budget.local/transactions/${t.id}/document`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form}); if(r.ok){ alert('Document uploadé'); setTxFile(null) } else alert('Erreur upload') }} className="text-xs bg-slate-700 text-white px-2 py-1 rounded mt-1">Doc</button>
+                        </td>
                       </tr>
-                    ))}
+                    )})
                   </tbody>
                 </table>
               </div>
