@@ -1,9 +1,9 @@
 from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
-import os, psycopg2, time
+import os, psycopg2, time, re
 import redis
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from typing import List
 from minio import Minio
 from minio.error import S3Error
@@ -219,26 +219,67 @@ def list_projects(user=Depends(get_current_user)):
     return [{"id":r[0],"name":r[1],"category":r[2],"budget_initial_xof":float(r[3] or 0),"advance_xof":float(r[4] or 0),"remaining_xof":float(r[5] or 0),"status":r[6],"parent_id":r[7],"budget_currency":r[8],"advance_currency":r[9]} for r in rows]
 
 class ProjectCreate(BaseModel):
-    name: str
-    category: str | None = None
-    budget_initial_xof: float = 0.0
-    advance_xof: float = 0.0
-    status: str | None = "active"
+    name: str = Field(..., min_length=1, max_length=200)
+    category: str | None = Field(None, max_length=100)
+    budget_initial_xof: float = Field(0.0, ge=0)
+    advance_xof: float = Field(0.0, ge=0)
+    status: str | None = Field("active", pattern=r'^(active|paused|closed)$')
     parent_id: int | None = None
-    budget_currency: str = "XOF"
-    advance_currency: str = "XOF"
+    budget_currency: str = Field("XOF", pattern=r'^[A-Z]{3}$')
+    advance_currency: str = Field("XOF", pattern=r'^[A-Z]{3}$')
+
+    @field_validator('name')
+    @classmethod
+    def name_sanitize(cls, v):
+        if not re.match(r'^[ -~\s]+$', v):
+            raise ValueError('Invalid characters in name')
+        return v.strip()
 
 class TransactionCreate(BaseModel):
-    project_id: int
-    description: str
-    amount_xof: float
+    project_id: int = Field(..., gt=0)
+    description: str = Field(..., min_length=1, max_length=500)
+    amount_xof: float = Field(..., gt=0)
     transaction_date: str
-    currency: str = "XOF"
-    tags: list[str] | None = None
-    transaction_type: str = "simple"
-    recurrence_frequency: str | None = None
+    currency: str = Field("XOF", pattern=r'^[A-Z]{3}$')
+    tags: list[str] | None = Field(None, max_length=20)
+    transaction_type: str = Field("simple", pattern=r'^(simple|recurring)$')
+    recurrence_frequency: str | None = Field(None, pattern=r'^(weekly|monthly|annual)$')
     payment_method_id: int | None = None
     payee_id: int | None = None
+
+    @field_validator('description')
+    @classmethod
+    def desc_sanitize(cls, v):
+        if not re.match(r'^[ -~\s]+$', v):
+            raise ValueError('Invalid characters in description')
+        return v.strip()
+
+    @field_validator('tags')
+    @classmethod
+    def tags_validate(cls, v):
+        if v:
+            cleaned = []
+            for t in v:
+                if not isinstance(t, str): continue
+                t_clean = re.sub(r'[^a-zA-Z0-9_-]', '', t).strip()
+                if t_clean and len(t_clean) <= 50:
+                    cleaned.append(t_clean)
+            # dedupe
+            seen=set()
+            uniq=[]
+            for c in cleaned:
+                if c not in seen:
+                    seen.add(c); uniq.append(c)
+            return uniq[:20]
+        return v
+
+    @field_validator('transaction_date')
+    @classmethod
+    def date_validate(cls, v):
+        # simple YYYY-MM-DD check
+        if not re.match(r'^\d{4}-\d{2}-\d{2}$', v):
+            raise ValueError('Invalid date format, expected YYYY-MM-DD')
+        return v
 @app.post("/transactions")
 def create_transaction(payload: TransactionCreate, user=Depends(get_current_user)):
     # Vérifier accès projet
@@ -349,6 +390,24 @@ def upload_document(tid:int, file:UploadFile = File(...), user=Depends(get_curre
         raise HTTPException(status_code=404, detail="Transaction not found")
     project_id = row[0]
     require_project_access(project_id, user)
+    # Validate file
+    allowed_mimes = {'application/pdf','image/jpeg','image/png','image/jpg','text/plain'}
+    if file.content_type not in allowed_mimes:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Unsupported file type")
+    # sanitize filename
+    filename = os.path.basename(file.filename)
+    filename_safe = re.sub(r'[^a-zA-Z0-9._-]', '_', filename)
+    if not filename_safe:
+        filename_safe = 'file'
+    # size limit 10MB
+    max_size = 10 * 1024 * 1024
+    file.file.seek(0, os.SEEK_END)
+    size = file.file.tell()
+    file.file.seek(0)
+    if size > max_size:
+        conn.close()
+        raise HTTPException(status_code=413, detail="File too large")
     client = Minio(
         os.getenv('MINIO_ENDPOINT','minio:9000'),
         access_key=os.getenv('MINIO_ACCESS_KEY','minioadmin'),
@@ -361,8 +420,8 @@ def upload_document(tid:int, file:UploadFile = File(...), user=Depends(get_curre
     except S3Error:
         pass
     # Nettoyer le nom de fichier
-    safe_name = f"{tid}/{int(datetime.utcnow().timestamp())}_{file.filename}"
-    client.put_object(bucket, safe_name, file.file, length=-1, part_size=10*1024*1024)
+    safe_name = f"{tid}/{int(datetime.utcnow().timestamp())}_{filename_safe}"
+    client.put_object(bucket, safe_name, file.file, length=size, part_size=10*1024*1024)
     file_url = f"{os.getenv('MINIO_ENDPOINT','minio:9000')}/{bucket}/{safe_name}"
     cur.execute(
         "INSERT INTO documents(transaction_id, file_url, mime_type) VALUES (%s,%s,%s) RETURNING id",
@@ -393,6 +452,22 @@ def upload_project_document(pid:int, file:UploadFile = File(...), user=Depends(g
     require_project_access(pid, user)
     conn = get_conn()
     cur = conn.cursor()
+    # Validate file
+    allowed_mimes = {'application/pdf','image/jpeg','image/png','image/jpg','text/plain'}
+    if file.content_type not in allowed_mimes:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Unsupported file type")
+    filename = os.path.basename(file.filename)
+    filename_safe = re.sub(r'[^a-zA-Z0-9._-]', '_', filename)
+    if not filename_safe:
+        filename_safe = 'file'
+    max_size = 10 * 1024 * 1024
+    file.file.seek(0, os.SEEK_END)
+    size = file.file.tell()
+    file.file.seek(0)
+    if size > max_size:
+        conn.close()
+        raise HTTPException(status_code=413, detail="File too large")
     client = Minio(
         os.getenv('MINIO_ENDPOINT','minio:9000'),
         access_key=os.getenv('MINIO_ACCESS_KEY','minioadmin'),
@@ -404,8 +479,8 @@ def upload_project_document(pid:int, file:UploadFile = File(...), user=Depends(g
         client.make_bucket(bucket)
     except S3Error:
         pass
-    safe_name = f"project_{pid}/{int(datetime.utcnow().timestamp())}_{file.filename}"
-    client.put_object(bucket, safe_name, file.file, length=-1, part_size=10*1024*1024)
+    safe_name = f"project_{pid}/{int(datetime.utcnow().timestamp())}_{filename_safe}"
+    client.put_object(bucket, safe_name, file.file, length=size, part_size=10*1024*1024)
     file_url = f"{os.getenv('MINIO_ENDPOINT','minio:9000')}/{bucket}/{safe_name}"
     cur.execute(
         "INSERT INTO documents(project_id, file_url, mime_type) VALUES (%s,%s,%s) RETURNING id",

@@ -30,7 +30,7 @@ http:
     frontend:
       loadBalancer:
         servers:
-          - url: http://budget_app-frontend-1:80
+          - url: http://budget_app-frontend-1:5173
     backend:
       loadBalancer:
         servers:
