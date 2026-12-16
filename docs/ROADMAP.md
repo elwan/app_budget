@@ -26,6 +26,7 @@
 - [x] PWA offline, TLS Traefik
 - [x] v1.7 : Catégories projets, breakdown, tags transactions, multi-devises, sous-projets, placeholders/hints
 - [x] v1.7.1 : Correction Bad Gateway Traefik, hardening validation inputs, sécurisation uploads, audit sécurité
+- [x] v1.7.2 : UI upload documents per-line projets/transactions, correction hooks React.useState dans map, build frontend réussi
 
 ## Phase 5 - Mobile
 - [x] Expo React Native scaffold

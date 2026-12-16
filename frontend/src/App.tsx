@@ -37,6 +37,8 @@ function App() {
   const [newCategory, setNewCategory] = useState('')
   const [paymentMethods, setPaymentMethods] = useState<any[]>([])
   const [payees, setPayees] = useState<any[]>([])
+  const [projectFiles, setProjectFiles] = useState<Record<number, File|null>>({})
+  const [txFiles, setTxFiles] = useState<Record<number, File|null>>({})
 
   useEffect(()=>{
     fetch('https://api.budget.local/auth/login', {
@@ -308,7 +310,7 @@ function App() {
                   const spent = projectSpentMap.get(p.id) || 0
                   const budget = p.budget_initial_xof
                   const pct = budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0
-                  const [projFile, setProjFile] = React.useState<File|null>(null)
+                  const projFile = projectFiles[p.id] || null
                   return <li key={p.id} className="p-3">
                     <div className="flex justify-between items-center mb-1">
                       <span className="font-medium">{p.parent_id ? '↳ ' : ''}{p.name}{p.parent_id ? ` (parent ${projects.find(pp=>pp.id===p.parent_id)?.name})` : ''}</span>
@@ -320,8 +322,8 @@ function App() {
                     </div>
                     <div className="text-right text-xs mt-1 mb-2">{pct}% utilisé</div>
                     <div className="flex gap-2 items-center">
-                      <input type="file" onChange={e=>setProjFile(e.target.files?.[0]||null)} className="text-xs"/>
-                      <button onClick={async()=>{ if(!projFile) return; const form=new FormData(); form.append('file', projFile); const r=await fetch(`https://api.budget.local/projects/${p.id}/document`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form}); if(r.ok){ alert('Document uploadé'); setProjFile(null) } else alert('Erreur upload') }} className="text-xs bg-slate-700 text-white px-2 py-1 rounded">Uploader doc</button>
+                      <input type="file" onChange={e=>setProjectFiles(prev=>({...prev, [p.id]: e.target.files?.[0]||null}))} className="text-xs"/>
+                      <button onClick={async()=>{ if(!projFile) return; const form=new FormData(); form.append('file', projFile); const r=await fetch(`https://api.budget.local/projects/${p.id}/document`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form}); if(r.ok){ alert('Document uploadé'); setProjectFiles(prev=>({...prev, [p.id]: null})) } else alert('Erreur upload') }} className="text-xs bg-slate-700 text-white px-2 py-1 rounded">Uploader doc</button>
                     </div>
                   </li>
                 })}
@@ -413,7 +415,7 @@ function App() {
                   </thead>
                   <tbody>
                     {pagedTx.map(t=>{
-                      const [txFile, setTxFile] = React.useState<File|null>(null)
+                      const txFile = txFiles[t.id] || null
                       return (
                       <tr key={t.id} className={dark ? 'border-t border-slate-700' : 'border-t'}>
                         <td className="p-2">{t.id}</td>
@@ -428,8 +430,8 @@ function App() {
                         <td className="p-2">{t.transaction_date}</td>
                         <td className="p-2">{t.project}</td>
                         <td className="p-2">
-                          <input type="file" onChange={e=>setTxFile(e.target.files?.[0]||null)} className="text-xs"/>
-                          <button onClick={async()=>{ if(!txFile) return; const form=new FormData(); form.append('file', txFile); const r=await fetch(`https://api.budget.local/transactions/${t.id}/document`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form}); if(r.ok){ alert('Document uploadé'); setTxFile(null) } else alert('Erreur upload') }} className="text-xs bg-slate-700 text-white px-2 py-1 rounded mt-1">Doc</button>
+                          <input type="file" onChange={e=>setTxFiles(prev=>({...prev, [t.id]: e.target.files?.[0]||null}))} className="text-xs"/>
+                          <button onClick={async()=>{ if(!txFile) return; const form=new FormData(); form.append('file', txFile); const r=await fetch(`https://api.budget.local/transactions/${t.id}/document`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form}); if(r.ok){ alert('Document uploadé'); setTxFiles(prev=>({...prev, [t.id]: null})) } else alert('Erreur upload') }} className="text-xs bg-slate-700 text-white px-2 py-1 rounded mt-1">Doc</button>
                         </td>
                       </tr>
                     )})
