@@ -326,31 +326,6 @@ function App() {
                   </li>
                 })}
               </ul>
-              <h3 className="font-semibold mt-6 mb-2">Upload documents</h3>
-              <div className="grid grid-cols-2 gap-4">
-                <div className={dark ? 'bg-slate-800 rounded-xl shadow p-4 border border-slate-700' : 'bg-white rounded-xl shadow p-4'}>
-                  <h4 className="font-medium mb-2">Transaction</h4>
-                  <label className="block mb-2 text-sm">Transaction ID</label>
-                  <input type="number" value={selectedTid} onChange={e=>setSelectedTid(Number(e.target.value))} className="border rounded p-2 mb-2 w-40"/>
-                  <input type="file" onChange={e=>setFile(e.target.files?.[0]||null)} className="block mb-2"/>
-                  <button onClick={upload} className="bg-slate-900 text-white px-4 py-2 rounded">Uploader</button>
-                  <h5 className="mt-4 font-medium">Documents</h5>
-                  <ul className="list-disc pl-5 text-sm">
-                    {docs.map(d=> <li key={d.id}><a href={d.url} target="_blank" className="text-blue-600 underline">Document {d.id}</a> ({d.mime_type})</li>)}
-                  </ul>
-                </div>
-                <div className={dark ? 'bg-slate-800 rounded-xl shadow p-4 border border-slate-700' : 'bg-white rounded-xl shadow p-4'}>
-                  <h4 className="font-medium mb-2">Projet</h4>
-                  <label className="block mb-2 text-sm">Project ID</label>
-                  <input type="number" value={selectedPid} onChange={e=>setSelectedPid(Number(e.target.value))} className="border rounded p-2 mb-2 w-40"/>
-                  <input type="file" onChange={e=>setProjectFile(e.target.files?.[0]||null)} className="block mb-2"/>
-                  <button onClick={uploadProject} className="bg-slate-900 text-white px-4 py-2 rounded">Uploader</button>
-                  <h5 className="mt-4 font-medium">Documents</h5>
-                  <ul className="list-disc pl-5 text-sm">
-                    {projectDocs.map(d=> <li key={d.id}><a href={d.url} target="_blank" className="text-blue-600 underline">Document {d.id}</a> ({d.mime_type})</li>)}
-                  </ul>
-                </div>
-              </div>
             </>
           ) : (
             <>
