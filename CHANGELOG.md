@@ -1,5 +1,29 @@
 # Changelog
 
+## v1.7.0 - 2026-12-15
+### Ajouts
+- Catégories de projets avec liste par défaut personnalisable et ajout dynamique
+- Breakdown par catégorie avec budget / dépenses / restant
+- Hints et placeholders améliorés sur champs montants projets et transactions
+- Multi-devises projets (budget_currency / advance_currency) avec sélecteurs
+- Tags sur transactions avec saisie par virgules
+- Sous-projets via parent_id avec affichage arborescent
+- Barre de progression d'utilisation budget par projet
+- Upload documents pour projets et transactions (reçus, factures, devis) avec Minio
+- API /projects/{pid}/document et /projects/{pid}/documents
+- Types de transaction : simple / récurrente avec fréquence hebdomadaire, mensuel, annuel
+- Contrepartie payee et moyen de paiement avec listes dynamiques
+- Colonnes Type, Fréquence, Paiement, Contrepartie dans le tableau transactions
+
+### Modifications
+- Types TypeScript frontend étendus pour parent_id, devises, tags
+- Formulaire projet avec sélecteur catégorie, ajout catégorie dynamique
+- Tableau transactions affiche montant original, devise, tags
+
+### Corrections
+- Correction erreurs de compilation TypeScript liées aux champs manquants
+- Frontend rebuild avec nouvelles fonctionnalités
+
 ## v1.2.1 - 2026-12-15
 ### Ajouts
 - TLS self-signed avec Traefik provider file

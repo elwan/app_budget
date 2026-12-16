@@ -119,6 +119,9 @@ class ProjectOut(BaseModel):
     advance_xof: float
     remaining_xof: float
     status: str | None
+    parent_id: int | None = None
+    budget_currency: str | None = "XOF"
+    advance_currency: str | None = "XOF"
 
 @app.get("/health")
 def health():
@@ -206,14 +209,14 @@ def list_projects(user=Depends(get_current_user)):
     conn = get_conn()
     cur = conn.cursor()
     cur.execute("""
-        SELECT p.id,p.name,p.category,p.budget_initial_xof,p.advance_xof,p.remaining_xof,p.status
+        SELECT p.id,p.name,p.category,p.budget_initial_xof,p.advance_xof,p.remaining_xof,p.status,p.parent_id,p.budget_currency,p.advance_currency
         FROM projects p
         JOIN project_members pm ON pm.project_id=p.id
         WHERE pm.user_id=%s
     """, (user["user_id"],))
     rows = cur.fetchall()
     conn.close()
-    return [{"id":r[0],"name":r[1],"category":r[2],"budget_initial_xof":float(r[3] or 0),"advance_xof":float(r[4] or 0),"remaining_xof":float(r[5] or 0),"status":r[6]} for r in rows]
+    return [{"id":r[0],"name":r[1],"category":r[2],"budget_initial_xof":float(r[3] or 0),"advance_xof":float(r[4] or 0),"remaining_xof":float(r[5] or 0),"status":r[6],"parent_id":r[7],"budget_currency":r[8],"advance_currency":r[9]} for r in rows]
 
 class ProjectCreate(BaseModel):
     name: str
@@ -221,6 +224,9 @@ class ProjectCreate(BaseModel):
     budget_initial_xof: float = 0.0
     advance_xof: float = 0.0
     status: str | None = "active"
+    parent_id: int | None = None
+    budget_currency: str = "XOF"
+    advance_currency: str = "XOF"
 
 class TransactionCreate(BaseModel):
     project_id: int
@@ -228,6 +234,11 @@ class TransactionCreate(BaseModel):
     amount_xof: float
     transaction_date: str
     currency: str = "XOF"
+    tags: list[str] | None = None
+    transaction_type: str = "simple"
+    recurrence_frequency: str | None = None
+    payment_method_id: int | None = None
+    payee_id: int | None = None
 @app.post("/transactions")
 def create_transaction(payload: TransactionCreate, user=Depends(get_current_user)):
     # Vérifier accès projet
@@ -235,26 +246,28 @@ def create_transaction(payload: TransactionCreate, user=Depends(get_current_user
     conn = get_conn()
     cur = conn.cursor()
     cur.execute("""
-        INSERT INTO transactions (project_id, description, amount_xof, transaction_date, currency)
-        VALUES (%s,%s,%s,%s,%s)
+        INSERT INTO transactions (project_id, description, amount_original, currency_original, amount_xof, transaction_date, tags, transaction_type, recurrence_frequency, payment_method_id, payee_id)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         RETURNING id
-    """, (payload.project_id, payload.description, payload.amount_xof, payload.transaction_date, payload.currency))
+    """, (payload.project_id, payload.description, payload.amount_xof, payload.currency, payload.amount_xof, payload.transaction_date, payload.tags, payload.transaction_type, payload.recurrence_frequency, payload.payment_method_id, payload.payee_id))
     tx_id = cur.fetchone()[0]
     conn.commit()
     conn.close()
     return {"id":tx_id, "project_id":payload.project_id, "description":payload.description,
-            "amount_xof":payload.amount_xof, "transaction_date":payload.transaction_date, "currency":payload.currency}
+            "amount_original":payload.amount_xof, "currency_original":payload.currency,
+            "amount_xof":payload.amount_xof, "transaction_date":payload.transaction_date, "tags":payload.tags,
+            "transaction_type":payload.transaction_type, "recurrence_frequency":payload.recurrence_frequency,
+            "payment_method_id":payload.payment_method_id, "payee_id":payload.payee_id}
 
 @app.post("/projects", response_model=ProjectOut)
 def create_project(payload: ProjectCreate, user=Depends(get_current_user)):
     conn = get_conn()
     cur = conn.cursor()
     cur.execute("""
-        INSERT INTO projects (name, category, budget_initial_xof, advance_xof, remaining_xof, status)
-        VALUES (%s,%s,%s,%s,%s,%s)
+        INSERT INTO projects (name, category, budget_initial_xof, advance_xof, status, parent_id, budget_currency, advance_currency)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
         RETURNING id
-    """, (payload.name, payload.category, payload.budget_initial_xof, payload.advance_xof,
-          payload.budget_initial_xof - payload.advance_xof, payload.status))
+    """, (payload.name, payload.category, payload.budget_initial_xof, payload.advance_xof, payload.status, payload.parent_id, payload.budget_currency, payload.advance_currency))
     project_id = cur.fetchone()[0]
     cur.execute("INSERT INTO project_members(project_id,user_id,role) VALUES (%s,%s,'owner') ON CONFLICT DO NOTHING",
                 (project_id, user["user_id"]))
@@ -262,35 +275,56 @@ def create_project(payload: ProjectCreate, user=Depends(get_current_user)):
     conn.close()
     return {"id":project_id,"name":payload.name,"category":payload.category,
             "budget_initial_xof":float(payload.budget_initial_xof),"advance_xof":float(payload.advance_xof),
-            "remaining_xof":float(payload.budget_initial_xof - payload.advance_xof),"status":payload.status}
+            "remaining_xof":float(payload.budget_initial_xof - payload.advance_xof),"status":payload.status,
+            "parent_id":payload.parent_id,"budget_currency":payload.budget_currency,"advance_currency":payload.advance_currency}
 
 @app.get("/projects/{project_id}")
 def get_project(project_id:int, user=Depends(get_current_user)):
     require_project_access(project_id, user)
     conn = get_conn()
     cur = conn.cursor()
-    cur.execute("SELECT id,name,category,budget_initial_xof,advance_xof,remaining_xof,status FROM projects WHERE id=%s", (project_id,))
+    cur.execute("SELECT id,name,category,budget_initial_xof,advance_xof,remaining_xof,status,parent_id,budget_currency,advance_currency FROM projects WHERE id=%s", (project_id,))
     row = cur.fetchone()
     conn.close()
     if not row:
         raise HTTPException(404, "Not found")
-    return {"id":row[0],"name":row[1],"category":row[2],"budget_initial_xof":float(row[3] or 0),"advance_xof":float(row[4] or 0),"remaining_xof":float(row[5] or 0),"status":row[6]}
+    return {"id":row[0],"name":row[1],"category":row[2],"budget_initial_xof":float(row[3] or 0),"advance_xof":float(row[4] or 0),"remaining_xof":float(row[5] or 0),"status":row[6],"parent_id":row[7],"budget_currency":row[8],"advance_currency":row[9]}
+
+@app.get("/payment_methods")
+def list_payment_methods(user=Depends(get_current_user)):
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("SELECT id, name FROM payment_methods")
+    rows = cur.fetchall()
+    conn.close()
+    return [{"id":r[0],"name":r[1]} for r in rows]
+
+@app.get("/payees")
+def list_payees(user=Depends(get_current_user)):
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("SELECT id, name FROM payees")
+    rows = cur.fetchall()
+    conn.close()
+    return [{"id":r[0],"name":r[1]} for r in rows]
 
 @app.get("/transactions")
 def list_transactions(user=Depends(get_current_user)):
     conn = get_conn()
     cur = conn.cursor()
     cur.execute("""
-        SELECT t.id, t.description, t.amount_xof, t.transaction_date, p.name
+        SELECT t.id, t.description, t.amount_original, t.currency_original, t.amount_xof, t.transaction_date, t.tags, t.transaction_type, t.recurrence_frequency, t.payment_method_id, pmtd.name, t.payee_id, pye.name, p.name
         FROM transactions t
         JOIN projects p ON p.id=t.project_id
         JOIN project_members pm ON pm.project_id=p.id
+        LEFT JOIN payment_methods pmtd ON pmtd.id = t.payment_method_id
+        LEFT JOIN payees pye ON pye.id = t.payee_id
         WHERE pm.user_id=%s
         ORDER BY t.transaction_date DESC
     """, (user["user_id"],))
     rows = cur.fetchall()
     conn.close()
-    return [{"id":r[0],"description":r[1],"amount_xof":float(r[2] or 0),"transaction_date":str(r[3]),"project":r[4]} for r in rows]
+    return [{"id":r[0],"description":r[1],"amount_original":float(r[2] or 0),"currency_original":r[3],"amount_xof":float(r[4] or 0),"transaction_date":str(r[5]),"tags":r[6],"transaction_type":r[7],"recurrence_frequency":r[8],"payment_method_id":r[9],"payment_method_name":r[10],"payee_id":r[11],"payee_name":r[12],"project":r[13]} for r in rows]
 
 @app.get("/reports/summary")
 def summary(user=Depends(get_current_user)):
@@ -350,6 +384,44 @@ def list_documents(tid:int, user=Depends(get_current_user)):
         raise HTTPException(status_code=404, detail="Transaction not found")
     require_project_access(row[0], user)
     cur.execute("SELECT id, file_url, mime_type FROM documents WHERE transaction_id=%s", (tid,))
+    docs = [{"id":r[0],"url":r[1],"mime_type":r[2]} for r in cur.fetchall()]
+    conn.close()
+    return docs
+
+@app.post("/projects/{pid}/document")
+def upload_project_document(pid:int, file:UploadFile = File(...), user=Depends(get_current_user)):
+    require_project_access(pid, user)
+    conn = get_conn()
+    cur = conn.cursor()
+    client = Minio(
+        os.getenv('MINIO_ENDPOINT','minio:9000'),
+        access_key=os.getenv('MINIO_ACCESS_KEY','minioadmin'),
+        secret_key=os.getenv('MINIO_SECRET_KEY','minioadmin'),
+        secure=False
+    )
+    bucket = "documents"
+    try:
+        client.make_bucket(bucket)
+    except S3Error:
+        pass
+    safe_name = f"project_{pid}/{int(datetime.utcnow().timestamp())}_{file.filename}"
+    client.put_object(bucket, safe_name, file.file, length=-1, part_size=10*1024*1024)
+    file_url = f"{os.getenv('MINIO_ENDPOINT','minio:9000')}/{bucket}/{safe_name}"
+    cur.execute(
+        "INSERT INTO documents(project_id, file_url, mime_type) VALUES (%s,%s,%s) RETURNING id",
+        (pid, file_url, file.content_type)
+    )
+    doc_id = cur.fetchone()[0]
+    conn.commit()
+    conn.close()
+    return {"document_id":doc_id,"project_id":pid,"filename":file.filename,"url":file_url,"status":"uploaded"}
+
+@app.get("/projects/{pid}/documents")
+def list_project_documents(pid:int, user=Depends(get_current_user)):
+    require_project_access(pid, user)
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("SELECT id, file_url, mime_type FROM documents WHERE project_id=%s", (pid,))
     docs = [{"id":r[0],"url":r[1],"mime_type":r[2]} for r in cur.fetchall()]
     conn.close()
     return docs

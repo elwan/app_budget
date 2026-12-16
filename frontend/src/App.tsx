@@ -1,8 +1,10 @@
 import React, { useEffect, useState, useMemo } from 'react'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LineChart, Line } from 'recharts'
 
-type Project = {id:number; name:string; category:string|null; budget_initial_xof:number; advance_xof:number; remaining_xof:number; status:string|null}
-type Transaction = {id:number; description:string; amount_xof:number; transaction_date:string; project:string}
+type Project = {id:number; name:string; category:string|null; budget_initial_xof:number; advance_xof:number; remaining_xof:number; status:string|null; parent_id?:number|null; budget_currency?:string; advance_currency?:string}
+type Transaction = {id:number; description:string; amount_original:number; currency_original:string; amount_xof:number; transaction_date:string; project:string; tags?:string[]; transaction_type?:string; recurrence_frequency?:string; payment_method_name?:string; payee_name?:string}
+
+const DEFAULT_CATEGORIES = ['Logement','Alimentation','Transport','Santé','Éducation','Loisirs','Vêtements','Épargne/Investissement','Factures & Abonnements','Famille/Enfants','Voyages','Divers']
 
 function App() {
   const [projects, setProjects] = useState<Project[]>([])
@@ -12,13 +14,16 @@ function App() {
   const [file, setFile] = useState<File|null>(null)
   const [selectedTid, setSelectedTid] = useState<number>(1)
   const [docs, setDocs] = useState<any[]>([])
+  const [projectFile, setProjectFile] = useState<File|null>(null)
+  const [selectedPid, setSelectedPid] = useState<number>(1)
+  const [projectDocs, setProjectDocs] = useState<any[]>([])
   const [dark, setDark] = useState(false)
   const [search, setSearch] = useState('')
   const [tab, setTab] = useState<'dashboard'|'transactions'>('dashboard')
   const [showNewProject, setShowNewProject] = useState(false)
-  const [newProject, setNewProject] = useState({name:'', category:'', budget_initial_xof:0, advance_xof:0})
+  const [newProject, setNewProject] = useState({name:'', category:'', budget_initial_xof:0, advance_xof:0, parent_id:null, budget_currency:'XOF', advance_currency:'XOF'})
   const [showNewTx, setShowNewTx] = useState(false)
-  const [newTx, setNewTx] = useState({project_id:1, description:'', amount_xof:0, transaction_date:''})
+  const [newTx, setNewTx] = useState({project_id:1, description:'', amount_xof:0, transaction_date:'', currency:'XOF', tags:'', transaction_type:'simple', recurrence_frequency:'', payment_method_id:null, payee_id:null})
   const [txSearch, setTxSearch] = useState('')
   const [txDateFrom, setTxDateFrom] = useState('')
   const [txDateTo, setTxDateTo] = useState('')
@@ -27,9 +32,13 @@ function App() {
   const [txPage, setTxPage] = useState(1)
   const pageSize = 10
   const [rateInfo, setRateInfo] = useState({ipRemaining:'-', tokenRemaining:'-'})
+  const [categories, setCategories] = useState<string[]>(DEFAULT_CATEGORIES)
+  const [newCategory, setNewCategory] = useState('')
+  const [paymentMethods, setPaymentMethods] = useState<any[]>([])
+  const [payees, setPayees] = useState<any[]>([])
 
   useEffect(()=>{
-    fetch('http://localhost:8000/auth/login', {
+    fetch('https://api.budget.local/auth/login', {
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({email:'test@example.com', password:'test123'})
@@ -45,27 +54,67 @@ function App() {
         tokenRemaining: r.headers.get('X-RateLimit-Token-Remaining') ?? '-'
       })
     }
-    fetch('http://localhost:8000/projects',{headers}).then(r=>{updateRate(r); return r.json()}).then(setProjects)
-    fetch('http://localhost:8000/reports/summary',{headers}).then(r=>{updateRate(r); return r.json()}).then(setSummary)
-    fetch('http://localhost:8000/transactions',{headers}).then(r=>{updateRate(r); return r.json()}).then(setTransactions)
+    fetch('https://api.budget.local/projects',{headers}).then(r=>{updateRate(r); return r.json()}).then(setProjects)
+    fetch('https://api.budget.local/reports/summary',{headers}).then(r=>{updateRate(r); return r.json()}).then(setSummary)
+    fetch('https://api.budget.local/transactions',{headers}).then(r=>{updateRate(r); return r.json()}).then(setTransactions)
+    fetch('https://api.budget.local/payment_methods',{headers}).then(r=> r.ok ? r.json() : []).then(setPaymentMethods)
+    fetch('https://api.budget.local/payees',{headers}).then(r=> r.ok ? r.json() : []).then(setPayees)
   },[token])
 
   const loadDocs = async (tid:number) => {
-    const r = await fetch(`http://localhost:8000/transactions/${tid}/documents`,{headers:{Authorization:`Bearer ${token}`}})
+    const r = await fetch(`https://api.budget.local/transactions/${tid}/documents`,{headers:{Authorization:`Bearer ${token}`}})
     if(r.ok) setDocs(await r.json())
   }
-  useEffect(()=>{ if(token) loadDocs(selectedTid) },[token,selectedTid])
+  const loadProjectDocs = async (pid:number) => {
+    const r = await fetch(`https://api.budget.local/projects/${pid}/documents`,{headers:{Authorization:`Bearer ${token}`}})
+    if(r.ok) setProjectDocs(await r.json())
+  }
+  useEffect(()=>{ if(token) { loadDocs(selectedTid); loadProjectDocs(selectedPid) } },[token,selectedTid,selectedPid])
 
   const upload = async () => {
     if(!file) return
     const form = new FormData()
     form.append('file', file)
-    const r = await fetch(`http://localhost:8000/transactions/${selectedTid}/document`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form})
+    const r = await fetch(`https://api.budget.local/transactions/${selectedTid}/document`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form})
     if(r.ok){ alert('Uploadé'); loadDocs(selectedTid) } else { alert('Erreur upload') }
+  }
+  const uploadProject = async () => {
+    if(!projectFile) return
+    const form = new FormData()
+    form.append('file', projectFile)
+    const r = await fetch(`https://api.budget.local/projects/${selectedPid}/document`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form})
+    if(r.ok){ alert('Uploadé'); loadProjectDocs(selectedPid) } else { alert('Erreur upload') }
   }
 
   const filteredProjects = useMemo(()=> projects.filter(p=>p.name.toLowerCase().includes(search.toLowerCase())), [projects, search])
   const chartData = useMemo(()=> filteredProjects.map(p=>({name:p.name.slice(0,12), remaining:p.remaining_xof})), [filteredProjects])
+  const projectSpentMap = useMemo(()=> {
+    const map = new Map<number, number>()
+    transactions.forEach(t=>{
+      const proj = projects.find(p=>p.name===t.project)
+      if(!proj) return
+      map.set(proj.id, (map.get(proj.id)||0) + t.amount_xof)
+    })
+    return map
+  }, [projects, transactions])
+  const categoryBreakdown = useMemo(()=> {
+    const map = new Map<string, {budget:number, spent:number}>()
+    projects.forEach(p=>{
+      const cat = p.category || 'Sans catégorie'
+      const entry = map.get(cat) || {budget:0, spent:0}
+      entry.budget += p.budget_initial_xof
+      map.set(cat, entry)
+    })
+    transactions.forEach(t=>{
+      const proj = projects.find(p=>p.name===t.project)
+      if(!proj) return
+      const cat = proj.category || 'Sans catégorie'
+      const entry = map.get(cat) || {budget:0, spent:0}
+      entry.spent += t.amount_xof
+      map.set(cat, entry)
+    })
+    return Array.from(map.entries()).map(([cat, v])=>({category:cat, budget:v.budget, spent:v.spent, remaining:v.budget - v.spent}))
+  }, [projects, transactions])
 
   const monthlyData = useMemo(()=>{
     const map = new Map<string, number>()
@@ -179,6 +228,31 @@ function App() {
                   </div>
                 </div>
               </div>
+              <div className={dark ? 'bg-slate-800 rounded-xl shadow p-4 border border-slate-700 mb-6' : 'bg-white rounded-xl shadow p-4 border mb-6'}>
+                <h4 className="font-semibold mb-2">Breakdown par catégorie</h4>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className={dark ? 'bg-slate-700' : 'bg-slate-100'}>
+                      <tr>
+                        <th className="p-2 text-left">Catégorie</th>
+                        <th className="p-2 text-left">Budget total</th>
+                        <th className="p-2 text-left">Dépenses</th>
+                        <th className="p-2 text-left">Restant</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {categoryBreakdown.map(cb=>(
+                        <tr key={cb.category} className={dark ? 'border-t border-slate-700' : 'border-t'}>
+                          <td className="p-2">{cb.category}</td>
+                          <td className="p-2">{cb.budget.toLocaleString()} XOF</td>
+                          <td className="p-2">{cb.spent.toLocaleString()} XOF</td>
+                          <td className="p-2">{cb.remaining.toLocaleString()} XOF</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
               <div className="flex justify-between items-center mb-2">
                 <h3 className="font-semibold">Projets</h3>
                 <div className="space-x-2">
@@ -195,31 +269,81 @@ function App() {
               {showNewProject && (
                 <div className={dark?'bg-slate-800 p-4 rounded mb-4 border border-slate-700':'bg-white p-4 rounded mb-4 border shadow'}>
                   <div className="grid grid-cols-2 gap-2">
-                    <input placeholder="Nom" value={newProject.name} onChange={e=>setNewProject({...newProject, name:e.target.value})} className="border rounded p-2"/>
-                    <input placeholder="Catégorie" value={newProject.category} onChange={e=>setNewProject({...newProject, category:e.target.value})} className="border rounded p-2"/>
-                    <input type="number" placeholder="Budget initial XOF" value={newProject.budget_initial_xof} onChange={e=>setNewProject({...newProject, budget_initial_xof:Number(e.target.value)})} className="border rounded p-2"/>
-                    <input type="number" placeholder="Avance XOF" value={newProject.advance_xof} onChange={e=>setNewProject({...newProject, advance_xof:Number(e.target.value)})} className="border rounded p-2"/>
+                    <input placeholder="Nom du projet" value={newProject.name} onChange={e=>setNewProject({...newProject, name:e.target.value})} className="border rounded p-2"/>
+                    <select value={newProject.category} onChange={e=>setNewProject({...newProject, category:e.target.value})} className="border rounded p-2">
+                      <option value="">— Sélectionner catégorie —</option>
+                      {categories.map(c=> <option key={c} value={c}>{c}</option>)}
+                    </select>
+                    <div className="flex gap-2 col-span-2">
+                      <input placeholder="Nouvelle catégorie" value={newCategory} onChange={e=>setNewCategory(e.target.value)} className="border rounded p-2 flex-1"/>
+                      <button type="button" onClick={()=>{ if(newCategory.trim() && !categories.includes(newCategory.trim())){ setCategories([...categories, newCategory.trim()]); setNewProject({...newProject, category:newCategory.trim()}); setNewCategory('') } }} className="px-3 py-1 rounded bg-slate-700 text-white">Ajouter</button>
+                    </div>
+                    <input type="number" placeholder="Budget initial (ex: 500000)" title="Montant total prévu pour le projet" value={newProject.budget_initial_xof} onChange={e=>setNewProject({...newProject, budget_initial_xof:Number(e.target.value)})} className="border rounded p-2"/>
+                    <select value={newProject.budget_currency} onChange={e=>setNewProject({...newProject, budget_currency:e.target.value})} className="border rounded p-2">
+                      <option value="XOF">XOF</option>
+                      <option value="USD">USD</option>
+                      <option value="EUR">EUR</option>
+                    </select>
+                    <input type="number" placeholder="Avance (ex: 100000)" title="Montant déjà reçu/avancé" value={newProject.advance_xof} onChange={e=>setNewProject({...newProject, advance_xof:Number(e.target.value)})} className="border rounded p-2"/>
+                    <select value={newProject.advance_currency} onChange={e=>setNewProject({...newProject, advance_currency:e.target.value})} className="border rounded p-2">
+                      <option value="XOF">XOF</option>
+                      <option value="USD">USD</option>
+                      <option value="EUR">EUR</option>
+                    </select>
+                    <select value={newProject.parent_id ?? ''} onChange={e=>setNewProject({...newProject, parent_id:e.target.value ? Number(e.target.value) : null})} className="border rounded p-2">
+                      <option value="">Projet parent — aucun</option>
+                      {projects.filter(p=>p.id !== newProject.parent_id).map(p=> <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
                   </div>
                   <button onClick={async()=>{
-                    const r = await fetch('http://localhost:8000/projects',{method:'POST',headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`}, body:JSON.stringify(newProject)})
-                    if(r.ok){ setShowNewProject(false); setNewProject({name:'', category:'', budget_initial_xof:0, advance_xof:0}); fetch('http://localhost:8000/projects',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setProjects) }
+                    const r = await fetch('https://api.budget.local/projects',{method:'POST',headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`}, body:JSON.stringify(newProject)})
+                    if(r.ok){ setShowNewProject(false); setNewProject({name:'', category:'', budget_initial_xof:0, advance_xof:0, parent_id:null, budget_currency:'XOF', advance_currency:'XOF'}); fetch('https://api.budget.local/projects',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setProjects) }
                     else alert('Erreur création')
                   }} className="mt-2 bg-slate-900 text-white px-4 py-2 rounded">Créer projet</button>
                 </div>
               )}
               <ul className={dark ? 'bg-slate-800 rounded-xl shadow divide-y mb-6 border border-slate-700' : 'bg-white rounded-xl shadow divide-y mb-6'}>
-                {filteredProjects.map(p=> <li key={p.id} className="p-3 flex justify-between items-center">{<span>{p.name} - Restant: {p.remaining_xof.toLocaleString()} XOF</span>}{statusBadge(p.status)}</li>)}
+                {filteredProjects.map(p=> {
+                  const spent = projectSpentMap.get(p.id) || 0
+                  const budget = p.budget_initial_xof
+                  const pct = budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0
+                  return <li key={p.id} className="p-3">
+                    <div className="flex justify-between items-center mb-1">
+                      <span className="font-medium">{p.parent_id ? '↳ ' : ''}{p.name}{p.parent_id ? ` (parent ${projects.find(pp=>pp.id===p.parent_id)?.name})` : ''}</span>
+                      {statusBadge(p.status)}
+                    </div>
+                    <div className="text-xs opacity-70 mb-1">Budget {budget.toLocaleString()} XOF • Dépensé {spent.toLocaleString()} XOF • Restant {p.remaining_xof.toLocaleString()} XOF</div>
+                    <div className="w-full bg-slate-300 rounded h-2 overflow-hidden">
+                      <div className="h-2 bg-blue-500" style={{width: `${pct}%`}}></div>
+                    </div>
+                    <div className="text-right text-xs mt-1">{pct}% utilisé</div>
+                  </li>
+                })}
               </ul>
-              <h3 className="font-semibold mt-6 mb-2">Upload facture</h3>
-              <div className={dark ? 'bg-slate-800 rounded-xl shadow p-4 border border-slate-700' : 'bg-white rounded-xl shadow p-4'}>
-                <label className="block mb-2">Transaction ID</label>
-                <input type="number" value={selectedTid} onChange={e=>setSelectedTid(Number(e.target.value))} className="border rounded p-2 mb-2 w-40"/>
-                <input type="file" onChange={e=>setFile(e.target.files?.[0]||null)} className="block mb-2"/>
-                <button onClick={upload} className="bg-slate-900 text-white px-4 py-2 rounded">Uploader</button>
-                <h4 className="mt-4 font-medium">Documents</h4>
-                <ul className="list-disc pl-5">
-                  {docs.map(d=> <li key={d.id}><a href={d.url} target="_blank" className="text-blue-600 underline">Document {d.id}</a> ({d.mime_type})</li>)}
-                </ul>
+              <h3 className="font-semibold mt-6 mb-2">Upload documents</h3>
+              <div className="grid grid-cols-2 gap-4">
+                <div className={dark ? 'bg-slate-800 rounded-xl shadow p-4 border border-slate-700' : 'bg-white rounded-xl shadow p-4'}>
+                  <h4 className="font-medium mb-2">Transaction</h4>
+                  <label className="block mb-2 text-sm">Transaction ID</label>
+                  <input type="number" value={selectedTid} onChange={e=>setSelectedTid(Number(e.target.value))} className="border rounded p-2 mb-2 w-40"/>
+                  <input type="file" onChange={e=>setFile(e.target.files?.[0]||null)} className="block mb-2"/>
+                  <button onClick={upload} className="bg-slate-900 text-white px-4 py-2 rounded">Uploader</button>
+                  <h5 className="mt-4 font-medium">Documents</h5>
+                  <ul className="list-disc pl-5 text-sm">
+                    {docs.map(d=> <li key={d.id}><a href={d.url} target="_blank" className="text-blue-600 underline">Document {d.id}</a> ({d.mime_type})</li>)}
+                  </ul>
+                </div>
+                <div className={dark ? 'bg-slate-800 rounded-xl shadow p-4 border border-slate-700' : 'bg-white rounded-xl shadow p-4'}>
+                  <h4 className="font-medium mb-2">Projet</h4>
+                  <label className="block mb-2 text-sm">Project ID</label>
+                  <input type="number" value={selectedPid} onChange={e=>setSelectedPid(Number(e.target.value))} className="border rounded p-2 mb-2 w-40"/>
+                  <input type="file" onChange={e=>setProjectFile(e.target.files?.[0]||null)} className="block mb-2"/>
+                  <button onClick={uploadProject} className="bg-slate-900 text-white px-4 py-2 rounded">Uploader</button>
+                  <h5 className="mt-4 font-medium">Documents</h5>
+                  <ul className="list-disc pl-5 text-sm">
+                    {projectDocs.map(d=> <li key={d.id}><a href={d.url} target="_blank" className="text-blue-600 underline">Document {d.id}</a> ({d.mime_type})</li>)}
+                  </ul>
+                </div>
               </div>
             </>
           ) : (
@@ -241,12 +365,37 @@ function App() {
                       {projects.map(p=> <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
                     <input placeholder="Description" value={newTx.description} onChange={e=>setNewTx({...newTx, description:e.target.value})} className="border rounded p-2"/>
-                    <input type="number" placeholder="Montant XOF" value={newTx.amount_xof} onChange={e=>setNewTx({...newTx, amount_xof:Number(e.target.value)})} className="border rounded p-2"/>
+                    <input type="number" placeholder="Montant de la dépense (ex: 25000)" title="Montant de la dépense dans la devise sélectionnée. Sera enregistré en XOF pour le reporting." value={newTx.amount_xof} onChange={e=>setNewTx({...newTx, amount_xof:Number(e.target.value)})} className="border rounded p-2"/>
+                    <select value={newTx.currency} onChange={e=>setNewTx({...newTx, currency:e.target.value})} className="border rounded p-2">
+                      <option value="XOF">XOF</option>
+                      <option value="USD">USD</option>
+                      <option value="EUR">EUR</option>
+                    </select>
                     <input type="date" value={newTx.transaction_date} onChange={e=>setNewTx({...newTx, transaction_date:e.target.value})} className="border rounded p-2"/>
+                    <input placeholder="Tags, séparés par virgules" value={newTx.tags} onChange={e=>setNewTx({...newTx, tags:e.target.value})} className="border rounded p-2"/>
+                    <select value={newTx.transaction_type} onChange={e=>setNewTx({...newTx, transaction_type:e.target.value})} className="border rounded p-2">
+                      <option value="simple">Simple</option>
+                      <option value="recurring">Récurrente</option>
+                    </select>
+                    <select value={newTx.recurrence_frequency} onChange={e=>setNewTx({...newTx, recurrence_frequency:e.target.value})} className="border rounded p-2" disabled={newTx.transaction_type!=='recurring'}>
+                      <option value="">— Fréquence —</option>
+                      <option value="weekly">Hebdomadaire</option>
+                      <option value="monthly">Mensuel</option>
+                      <option value="annual">Annuel</option>
+                    </select>
+                    <select value={newTx.payment_method_id ?? ''} onChange={e=>setNewTx({...newTx, payment_method_id:e.target.value ? Number(e.target.value) : null})} className="border rounded p-2">
+                      <option value="">— Moyen de paiement —</option>
+                      {paymentMethods.map(m=> <option key={m.id} value={m.id}>{m.name}</option>)}
+                    </select>
+                    <select value={newTx.payee_id ?? ''} onChange={e=>setNewTx({...newTx, payee_id:e.target.value ? Number(e.target.value) : null})} className="border rounded p-2">
+                      <option value="">— Contrepartie —</option>
+                      {payees.map(p=> <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </select>
                   </div>
                   <button onClick={async()=>{
-                    const r = await fetch('http://localhost:8000/transactions',{method:'POST',headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`}, body:JSON.stringify(newTx)})
-                    if(r.ok){ setShowNewTx(false); setNewTx({project_id:1, description:'', amount_xof:0, transaction_date:''}); fetch('http://localhost:8000/transactions',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setTransactions) }
+                    const payload = {...newTx, tags: newTx.tags ? newTx.tags.split(',').map(t=>t.trim()).filter(Boolean) : []}
+                    const r = await fetch('https://api.budget.local/transactions',{method:'POST',headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`}, body:JSON.stringify(payload)})
+                    if(r.ok){ setShowNewTx(false); setNewTx({project_id:1, description:'', amount_xof:0, transaction_date:'', currency:'XOF', tags:'', transaction_type:'simple', recurrence_frequency:'', payment_method_id:null, payee_id:null}); fetch('https://api.budget.local/transactions',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setTransactions) }
                     else alert('Erreur création')
                   }} className="mt-2 bg-slate-900 text-white px-4 py-2 rounded">Créer transaction</button>
                 </div>
@@ -257,7 +406,13 @@ function App() {
                     <tr>
                       <th className="p-2 text-left">ID</th>
                       <th className="p-2 text-left">Description</th>
+                      <th className="p-2 text-left">Montant Orig.</th>
                       <th className="p-2 text-left">Montant XOF</th>
+                      <th className="p-2 text-left">Type</th>
+                      <th className="p-2 text-left">Fréquence</th>
+                      <th className="p-2 text-left">Paiement</th>
+                      <th className="p-2 text-left">Contrepartie</th>
+                      <th className="p-2 text-left">Tags</th>
                       <th className="p-2 text-left">Date</th>
                       <th className="p-2 text-left">Projet</th>
                     </tr>
@@ -267,7 +422,13 @@ function App() {
                       <tr key={t.id} className={dark ? 'border-t border-slate-700' : 'border-t'}>
                         <td className="p-2">{t.id}</td>
                         <td className="p-2">{t.description}</td>
-                        <td className="p-2">{t.amount_xof.toLocaleString()}</td>
+                        <td className="p-2">{t.amount_original?.toLocaleString()} {t.currency_original}</td>
+                        <td className="p-2">{t.amount_xof?.toLocaleString()} XOF</td>
+                        <td className="p-2">{t.transaction_type}</td>
+                        <td className="p-2">{t.recurrence_frequency || '-'}</td>
+                        <td className="p-2">{t.payment_method_name || '-'}</td>
+                        <td className="p-2">{t.payee_name || '-'}</td>
+                        <td className="p-2">{Array.isArray(t.tags) ? t.tags.join(', ') : ''}</td>
                         <td className="p-2">{t.transaction_date}</td>
                         <td className="p-2">{t.project}</td>
                       </tr>

@@ -24,6 +24,7 @@
 - [x] Upload factures
 - [x] Tests Playwright E2E
 - [x] PWA offline, TLS Traefik
+- [x] v1.7 : Catégories projets, breakdown, tags transactions, multi-devises, sous-projets, placeholders/hints
 
 ## Phase 5 - Mobile
 - [x] Expo React Native scaffold
