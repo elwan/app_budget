@@ -111,6 +111,20 @@ function App() {
     })
     return map
   }, [projects, transactions])
+  const projectCumulativeSpentMap = useMemo(()=> {
+    const cumulative = new Map<number, number>()
+    const getChildren = (pid:number): number[] => {
+      const children = projects.filter(p=>p.parent_id===pid).map(p=>p.id)
+      return children.flatMap(id => [id, ...getChildren(id)])
+    }
+    projects.forEach(p=>{
+      const direct = projectSpentMap.get(p.id) || 0
+      const descendants = getChildren(p.id)
+      const childrenSpent = descendants.reduce((sum,id)=> sum + (projectSpentMap.get(id)||0), 0)
+      cumulative.set(p.id, direct + childrenSpent)
+    })
+    return cumulative
+  }, [projects, projectSpentMap])
   const categoryBreakdown = useMemo(()=> {
     const map = new Map<string, {budget:number, spent:number}>()
     projects.forEach(p=>{
@@ -324,7 +338,7 @@ function App() {
               )}
               <ul className={dark ? 'bg-slate-800 rounded-xl shadow divide-y mb-6 border border-slate-700' : 'bg-white rounded-xl shadow divide-y mb-6'}>
                 {filteredProjects.map(p=> {
-                  const spent = projectSpentMap.get(p.id) || 0
+                  const spent = projectCumulativeSpentMap.get(p.id) || 0
                   const budget = p.budget_initial_xof
                   const pct = budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0
                   const projFile = projectFiles[p.id] || null
