@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.9.1 - 2026-12-18
+### Corrections
+- Correction parse Vite frontend : accolade manquante sur fermeture du `pagedTx.map` dans App.tsx
+- Rebuild image `budget_app-frontend:latest` et redémarrage conteneur
+- Validation build Vite sans erreur Babel
+
 ## v1.9.0 - 2026-12-18
 ### Ajouts
 - Proposition de catégories basée sur mots-clés du nom projet avec bouton Appliquer
