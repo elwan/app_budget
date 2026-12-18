@@ -379,7 +379,7 @@ function App() {
                     <select value={newTx.project_id} onChange={e=>setNewTx({...newTx, project_id:Number(e.target.value)})} className="border rounded p-2">
                       {projects.map(p=> <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
-                    <input placeholder="Description" value={newTx.description} onChange={e=>setNewTx({...newTx, description:e.target.value})} className="border rounded p-2"/>
+                    <input placeholder="Description" title="Description détaillée de la dépense ou recette" value={newTx.description} onChange={e=>setNewTx({...newTx, description:e.target.value})} className="border rounded p-2"/>
                     <input type="number" placeholder="Montant de la dépense (ex: 25000)" title="Montant de la dépense dans la devise sélectionnée. Sera enregistré en XOF pour le reporting." value={newTx.amount_xof} onChange={e=>setNewTx({...newTx, amount_xof:Number(e.target.value)})} className="border rounded p-2"/>
                     <select value={newTx.currency} onChange={e=>setNewTx({...newTx, currency:e.target.value})} className="border rounded p-2">
                       <option value="XOF">XOF</option>
@@ -387,7 +387,7 @@ function App() {
                       <option value="EUR">EUR</option>
                     </select>
                     <input type="date" value={newTx.transaction_date} onChange={e=>setNewTx({...newTx, transaction_date:e.target.value})} className="border rounded p-2"/>
-                    <input placeholder="Tags, séparés par virgules" value={newTx.tags} onChange={e=>setNewTx({...newTx, tags:e.target.value})} className="border rounded p-2"/>
+                    <input placeholder="Tags, séparés par virgules" title="Mots-clés pour regrouper les transactions, ex: carburant, loyer" value={newTx.tags} onChange={e=>setNewTx({...newTx, tags:e.target.value})} className="border rounded p-2"/>
                     <select value={newTx.transaction_type} onChange={e=>setNewTx({...newTx, transaction_type:e.target.value})} className="border rounded p-2">
                       <option value="simple">Simple</option>
                       <option value="recurring">Récurrente</option>
@@ -466,7 +466,7 @@ function App() {
                           <button onClick={async()=>{ if(!txFile) return; const form=new FormData(); form.append('file', txFile); const r=await fetch(`https://api.budget.local/transactions/${t.id}/document`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form}); if(r.ok){ alert('Document uploadé'); setTxFiles(prev=>({...prev, [t.id]: null})) } else alert('Erreur upload') }} className="text-xs bg-slate-700 text-white px-2 py-1 rounded mt-1">Doc</button>
                         </td>
                       </tr>
-                    )})
+                    )})}
                   </tbody>
                 </table>
               </div>
