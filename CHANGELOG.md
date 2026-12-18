@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.9.0 - 2026-12-18
+### Ajouts
+- Proposition de catégories basée sur mots-clés du nom projet avec bouton Appliquer
+- Breakdown sous-projets avec total cumulé parent/enfants
+- Audit sécurité inputs : détection heuristique de patterns suspects, blocage HTTP 400
+- Upload documents atomique avec nettoyage orphelin MinIO en cas d’échec DB
+
+### Modifications
+- Désactivation Service Worker pour éviter erreur SSL avec certificat self-signed
+- Correction build frontend et suppression hooks useState dans map
+
+### Sécurité
+- security_check sur création projet/transaction
+- Validation upload fichier renforcée
+
 ## v1.7.0 - 2026-12-15
 ### Ajouts
 - Catégories de projets avec liste par défaut personnalisable et ajout dynamique
