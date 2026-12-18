@@ -478,14 +478,28 @@ def upload_document(tid:int, file:UploadFile = File(...), user=Depends(get_curre
         pass
     # Nettoyer le nom de fichier
     safe_name = f"{tid}/{int(datetime.utcnow().timestamp())}_{filename_safe}"
-    client.put_object(bucket, safe_name, file.file, length=size, part_size=10*1024*1024)
+    try:
+        client.put_object(bucket, safe_name, file.file, length=size, part_size=10*1024*1024)
+    except Exception as e:
+        conn.close()
+        raise HTTPException(status_code=500, detail=f"Upload failed: {e}")
     file_url = f"{os.getenv('MINIO_ENDPOINT','minio:9000')}/{bucket}/{safe_name}"
-    cur.execute(
-        "INSERT INTO documents(transaction_id, file_url, mime_type) VALUES (%s,%s,%s) RETURNING id",
-        (tid, file_url, file.content_type)
-    )
-    doc_id = cur.fetchone()[0]
-    conn.commit()
+    try:
+        cur.execute(
+            "INSERT INTO documents(transaction_id, file_url, mime_type) VALUES (%s,%s,%s) RETURNING id",
+            (tid, file_url, file.content_type)
+        )
+        doc_id = cur.fetchone()[0]
+        conn.commit()
+    except Exception:
+        # Rollback orphan object
+        try:
+            client.remove_object(bucket, safe_name)
+        except Exception:
+            pass
+        conn.rollback()
+        conn.close()
+        raise HTTPException(status_code=500, detail="Database insert failed, object removed")
     conn.close()
     return {"document_id":doc_id,"transaction_id":tid,"filename":file.filename,"url":file_url,"status":"uploaded"}
 
@@ -537,14 +551,27 @@ def upload_project_document(pid:int, file:UploadFile = File(...), user=Depends(g
     except S3Error:
         pass
     safe_name = f"project_{pid}/{int(datetime.utcnow().timestamp())}_{filename_safe}"
-    client.put_object(bucket, safe_name, file.file, length=size, part_size=10*1024*1024)
+    try:
+        client.put_object(bucket, safe_name, file.file, length=size, part_size=10*1024*1024)
+    except Exception as e:
+        conn.close()
+        raise HTTPException(status_code=500, detail=f"Upload failed: {e}")
     file_url = f"{os.getenv('MINIO_ENDPOINT','minio:9000')}/{bucket}/{safe_name}"
-    cur.execute(
-        "INSERT INTO documents(project_id, file_url, mime_type) VALUES (%s,%s,%s) RETURNING id",
-        (pid, file_url, file.content_type)
-    )
-    doc_id = cur.fetchone()[0]
-    conn.commit()
+    try:
+        cur.execute(
+            "INSERT INTO documents(project_id, file_url, mime_type) VALUES (%s,%s,%s) RETURNING id",
+            (pid, file_url, file.content_type)
+        )
+        doc_id = cur.fetchone()[0]
+        conn.commit()
+    except Exception:
+        try:
+            client.remove_object(bucket, safe_name)
+        except Exception:
+            pass
+        conn.rollback()
+        conn.close()
+        raise HTTPException(status_code=500, detail="Database insert failed, object removed")
     conn.close()
     return {"document_id":doc_id,"project_id":pid,"filename":file.filename,"url":file_url,"status":"uploaded"}
 
