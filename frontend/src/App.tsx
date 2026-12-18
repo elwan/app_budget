@@ -6,6 +6,16 @@ type Transaction = {id:number; description:string; amount_original:number; curre
 
 const DEFAULT_CATEGORIES = ['Logement','Alimentation','Transport','Santé','Éducation','Loisirs','Vêtements','Épargne/Investissement','Factures & Abonnements','Famille/Enfants','Voyages','Divers']
 
+const suggestCategoryFromName = (name:string) => {
+  const lower = name.toLowerCase()
+  if (/logement|loyer|maison/.test(lower)) return 'Logement'
+  if (/aliment|épicerie|restaurant|bouffe/.test(lower)) return 'Alimentation'
+  if (/transport|carburant|essence/.test(lower)) return 'Transport'
+  if (/santé|médecin|pharma/.test(lower)) return 'Santé'
+  if (/école|éducation|université/.test(lower)) return 'Éducation'
+  return 'Divers'
+}
+
 function App() {
   const [projects, setProjects] = useState<Project[]>([])
   const [transactions, setTransactions] = useState<Transaction[]>([])
@@ -276,11 +286,14 @@ function App() {
               {showNewProject && (
                 <div className={dark?'bg-slate-800 p-4 rounded mb-4 border border-slate-700':'bg-white p-4 rounded mb-4 border shadow'}>
                   <div className="grid grid-cols-2 gap-2">
-                    <input placeholder="Nom du projet" value={newProject.name} onChange={e=>setNewProject({...newProject, name:e.target.value})} className="border rounded p-2"/>
+                    <input placeholder="Nom du projet" value={newProject.name} onChange={e=>{ const v=e.target.value; setNewProject({...newProject, name:v}); setSuggestedCategory(suggestCategoryFromName(v)) }} className="border rounded p-2"/>
                     <select value={newProject.category} onChange={e=>setNewProject({...newProject, category:e.target.value})} className="border rounded p-2">
                       <option value="">— Sélectionner catégorie —</option>
                       {categories.map(c=> <option key={c} value={c}>{c}</option>)}
                     </select>
+                    {suggestedCategory && !newProject.category && (
+                      <button type="button" onClick={()=>setNewProject({...newProject, category:suggestedCategory})} className="text-xs bg-slate-600 text-white px-2 py-1 rounded col-span-2">Suggestion : {suggestedCategory} — Appliquer</button>
+                    )}
                     <div className="flex gap-2 col-span-2">
                       <input placeholder="Nouvelle catégorie" value={newCategory} onChange={e=>setNewCategory(e.target.value)} className="border rounded p-2 flex-1"/>
                       <button type="button" onClick={()=>{ if(newCategory.trim() && !categories.includes(newCategory.trim())){ setCategories([...categories, newCategory.trim()]); setNewProject({...newProject, category:newCategory.trim()}); setNewCategory('') } }} className="px-3 py-1 rounded bg-slate-700 text-white">Ajouter</button>
