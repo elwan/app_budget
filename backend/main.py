@@ -122,6 +122,16 @@ def require_project_access(project_id:int, user=Depends(get_current_user)):
     conn.close()
     return True
 
+def security_check(value: str) -> None:
+    # Simple heuristic for suspicious patterns
+    if not isinstance(value, str):
+        return
+    lowered = value.lower()
+    patterns = ["<script", "javascript:", "onerror=", "onload=", "union select", "drop table", "--", "/*", "*/"]
+    for p in patterns:
+        if p in lowered:
+            raise HTTPException(status_code=400, detail="Suspicious input detected")
+
 class ProjectOut(BaseModel):
     id: int
     name: str
@@ -295,6 +305,7 @@ class TransactionCreate(BaseModel):
 def create_transaction(payload: TransactionCreate, user=Depends(get_current_user)):
     # Vérifier accès projet
     require_project_access(payload.project_id, user)
+    security_check(payload.description)
     amount_original = float(payload.amount_xof)
     currency = payload.currency.upper()
     amount_xof = convert_to_xof(amount_original, currency)
@@ -316,6 +327,9 @@ def create_transaction(payload: TransactionCreate, user=Depends(get_current_user
 
 @app.post("/projects", response_model=ProjectOut)
 def create_project(payload: ProjectCreate, user=Depends(get_current_user)):
+    security_check(payload.name)
+    if payload.category:
+        security_check(payload.category)
     conn = get_conn()
     cur = conn.cursor()
     cur.execute("""
