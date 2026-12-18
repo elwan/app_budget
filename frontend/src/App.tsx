@@ -276,7 +276,7 @@ function App() {
               {showNewProject && (
                 <div className={dark?'bg-slate-800 p-4 rounded mb-4 border border-slate-700':'bg-white p-4 rounded mb-4 border shadow'}>
                   <div className="grid grid-cols-2 gap-2">
-                    <input placeholder="Nom du projet" value={newProject.name} onChange={e=>{ const v=e.target.value; setNewProject({...newProject, name:v}); const lower=v.toLowerCase(); let sugg='Divers'; if(lower.includes('logement')||lower.includes('loyer')||lower.includes('maison')) sugg='Logement'; else if(lower.includes('aliment')||lower.includes('épicerie')||lower.includes('restaurant')) sugg='Alimentation'; else if(lower.includes('transport')||lower.includes('carburant')) sugg='Transport'; else if(lower.includes('santé')||lower.includes('médecin')) sugg='Santé'; else if(lower.includes('école')||lower.includes('éducation')) sugg='Éducation'; setSuggestedCategory(sugg) }} className="border rounded p-2"/>
+                    <input placeholder="Nom du projet" value={newProject.name} onChange={e=>setNewProject({...newProject, name:e.target.value})} className="border rounded p-2"/>
                     <select value={newProject.category} onChange={e=>setNewProject({...newProject, category:e.target.value})} className="border rounded p-2">
                       <option value="">— Sélectionner catégorie —</option>
                       {categories.map(c=> <option key={c} value={c}>{c}</option>)}
