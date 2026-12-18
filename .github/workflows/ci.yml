@@ -24,7 +24,7 @@ jobs:
           for f in migrations/*.sql; do docker compose exec -T db psql -U postgres -d budget_app < $f; done
       - name: Run unit tests
         run: |
-          docker compose exec backend pytest -q
+          docker compose exec backend python -m pytest -q
       - name: Run E2E tests
         run: |
           docker compose --profile testing up -d --build e2e
