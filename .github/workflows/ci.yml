@@ -24,11 +24,10 @@ jobs:
           for f in migrations/*.sql; do docker compose exec -T db psql -U postgres -d budget_app < $f; done
       - name: Run unit tests
         run: |
-          docker compose exec backend pytest -q
+          docker compose exec backend python -m pytest -q
       - name: Run E2E tests
         run: |
-          docker compose --profile testing up -d --build e2e
-          docker compose logs -f e2e
+          docker compose --profile testing run --build --rm --no-deps e2e || { docker compose logs frontend; exit 1; }
       - name: Cleanup
         if: always()
         run: docker compose down -v
