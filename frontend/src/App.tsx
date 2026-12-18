@@ -155,6 +155,9 @@ function App() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a'); a.href=url; a.download='transactions.csv'; a.click()
   }
+  const exportAccounting = () => {
+    window.open(`https://api.budget.local/reports/accounting`, '_blank')
+  }
 
   const statusBadge = (status:string|null) => {
     if(!status) return <span className="text-xs opacity-70">—</span>
@@ -340,6 +343,7 @@ function App() {
                 <input placeholder="Montant max" type="number" value={txAmountMax} onChange={e=>setTxAmountMax(e.target.value)} className="border rounded p-2 w-32"/>
                 <button onClick={()=>setShowNewTx(s=>!s)} className="text-sm bg-slate-900 text-white px-3 py-1 rounded">{showNewTx?'Annuler':'Nouvelle transaction'}</button>
                 <button onClick={exportTxCsv} className="text-sm bg-slate-900 text-white px-3 py-1 rounded">Exporter CSV</button>
+                <button onClick={exportAccounting} className="text-sm bg-slate-700 text-white px-3 py-1 rounded">Export comptable</button>
               </div>
               {showNewTx && (
                 <div className={dark?'bg-slate-800 p-4 rounded mb-4 border border-slate-700':'bg-white p-4 rounded mb-4 border shadow'}>

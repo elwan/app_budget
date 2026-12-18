@@ -88,6 +88,17 @@ def get_conn():
     dsn = os.getenv('DATABASE_URL','postgresql://postgres:postgres@db:5432/budget_app')
     return psycopg2.connect(dsn)
 
+# Taux de conversion vers XOF, valeurs indicatives
+RATES = {
+    'XOF': 1.0,
+    'USD': 623.0,
+    'EUR': 655.0,
+}
+
+def convert_to_xof(amount, currency):
+    rate = RATES.get(currency.upper(), 1.0)
+    return round(float(amount) * rate, 2)
+
 def create_token(user_id:int):
     payload = {"sub":user_id,"exp":datetime.utcnow()+timedelta(days=7)}
     return jwt.encode(payload, SECRET_KEY, algorithm="HS256")
@@ -284,19 +295,22 @@ class TransactionCreate(BaseModel):
 def create_transaction(payload: TransactionCreate, user=Depends(get_current_user)):
     # Vérifier accès projet
     require_project_access(payload.project_id, user)
+    amount_original = float(payload.amount_xof)
+    currency = payload.currency.upper()
+    amount_xof = convert_to_xof(amount_original, currency)
     conn = get_conn()
     cur = conn.cursor()
     cur.execute("""
         INSERT INTO transactions (project_id, description, amount_original, currency_original, amount_xof, transaction_date, tags, transaction_type, recurrence_frequency, payment_method_id, payee_id)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         RETURNING id
-    """, (payload.project_id, payload.description, payload.amount_xof, payload.currency, payload.amount_xof, payload.transaction_date, payload.tags, payload.transaction_type, payload.recurrence_frequency, payload.payment_method_id, payload.payee_id))
+    """, (payload.project_id, payload.description, amount_original, currency, amount_xof, payload.transaction_date, payload.tags, payload.transaction_type, payload.recurrence_frequency, payload.payment_method_id, payload.payee_id))
     tx_id = cur.fetchone()[0]
     conn.commit()
     conn.close()
     return {"id":tx_id, "project_id":payload.project_id, "description":payload.description,
-            "amount_original":payload.amount_xof, "currency_original":payload.currency,
-            "amount_xof":payload.amount_xof, "transaction_date":payload.transaction_date, "tags":payload.tags,
+            "amount_original":amount_original, "currency_original":currency,
+            "amount_xof":amount_xof, "transaction_date":payload.transaction_date, "tags":payload.tags,
             "transaction_type":payload.transaction_type, "recurrence_frequency":payload.recurrence_frequency,
             "payment_method_id":payload.payment_method_id, "payee_id":payload.payee_id}
 
@@ -377,6 +391,35 @@ def summary(user=Depends(get_current_user)):
     total_spent = cur.fetchone()[0]
     conn.close()
     return {"total_budget":float(total_budget),"total_spent":float(total_spent),"deficit":float(total_spent-total_budget)}
+
+@app.get("/reports/accounting")
+def accounting_export(user=Depends(get_current_user)):
+    import csv, io
+    from fastapi.responses import StreamingResponse
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT t.transaction_date, p.name, t.description, t.amount_original, t.currency_original, t.amount_xof,
+               pmtd.name, pye.name, t.tags
+        FROM transactions t
+        JOIN projects p ON p.id=t.project_id
+        JOIN project_members pm ON pm.project_id=p.id
+        LEFT JOIN payment_methods pmtd ON pmtd.id = t.payment_method_id
+        LEFT JOIN payees pye ON pye.id = t.payee_id
+        WHERE pm.user_id=%s
+        ORDER BY t.transaction_date DESC
+    """, (user["user_id"],))
+    rows = cur.fetchall()
+    conn.close()
+    output = io.StringIO()
+    writer = csv.writer(output, delimiter=';')
+    writer.writerow(['Date','Projet','Description','Montant_Original','Devise','Montant_XOF','Moyen_Paiement','Contrepartie','Tags'])
+    for r in rows:
+        date_, proj, desc, amt_orig, cur_, amt_xof, pay_method, payee, tags = r
+        tags_str = ','.join(tags) if tags else ''
+        writer.writerow([date_, proj, desc, amt_orig, cur_, amt_xof, pay_method or '', payee or '', tags_str])
+    output.seek(0)
+    return StreamingResponse(io.BytesIO(output.getvalue().encode('utf-8')), media_type='text/csv', headers={'Content-Disposition':'attachment; filename=export_comptable.csv'})
 
 @app.post("/transactions/{tid}/document")
 def upload_document(tid:int, file:UploadFile = File(...), user=Depends(get_current_user)):
