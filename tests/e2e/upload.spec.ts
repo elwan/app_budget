@@ -1,12 +1,31 @@
 import { test, expect } from '@playwright/test';
 
 test('frontend upload facture flow', async ({ page }) => {
+  await page.route('https://api.budget.local/**', async route => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'authorization, content-type' };
+    let json: any = [];
+    if (path === '/auth/login') json = { access_token: 'test-token' };
+    else if (path === '/projects') json = [{ id: 1, name: 'Test', budget_initial_xof: 100, remaining_xof: 100, category: null, status: 'active', parent_id: null }];
+    else if (path === '/reports/summary') json = { total_budget: 100, total_spent: 0, deficit: 0 };
+    else if (path === '/transactions' && req.method() === 'POST') json = { id: 1 };
+    await route.fulfill({ status: 200, headers, json });
+  });
   await page.goto('/');
-  await page.waitForSelector('text=Budget App');
-  // Vérifier présence des contrôles upload
-  await expect(page.locator('input[type="number"]')).toBeVisible();
-  await expect(page.locator('input[type="file"]')).toBeVisible();
-  await expect(page.locator('button:has-text("Uploader")')).toBeVisible();
+  await page.getByRole('button', { name: 'Transactions', exact: true }).click();
+  await page.getByRole('button', { name: 'Nouvelle transaction' }).click();
+  await expect(page.locator('select').first()).toContainText('Test');
+  await page.locator('select').first().selectOption('1');
+  await page.getByPlaceholder('Description', { exact: true }).fill('facture test');
+  await page.getByPlaceholder('Montant de la dépense').fill('100');
+  await page.locator('input[type=date]').last().fill('2026-01-01');
+  await page.locator('input[type=file]').setInputFiles({ name: 'facture.txt', mimeType: 'text/plain', buffer: Buffer.from('facture test') });
+  const uploadPromise = page.waitForRequest(req => req.url().endsWith('/transactions/1/document') && req.method() === 'POST');
+  await page.getByRole('button', { name: 'Créer transaction' }).click();
+  const upload = await uploadPromise;
+  expect(upload.headers()['authorization']).toBe('Bearer test-token');
+  expect(upload.postData()).toContain('facture.txt');
 });
 
 test('API upload with JWT', async ({ request }) => {
