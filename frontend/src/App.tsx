@@ -381,7 +381,7 @@ function App() {
                     </select>
                     <input placeholder="Description" title="Description détaillée de la dépense ou recette" value={newTx.description} onChange={e=>setNewTx({...newTx, description:e.target.value})} className="border rounded p-2"/>
                     <input type="number" placeholder="Montant de la dépense (ex: 25000)" title="Montant de la dépense dans la devise sélectionnée. Sera enregistré en XOF pour le reporting." value={newTx.amount_xof} onChange={e=>setNewTx({...newTx, amount_xof:Number(e.target.value)})} className="border rounded p-2"/>
-                    <select value={newTx.currency} onChange={e=>setNewTx({...newTx, currency:e.target.value})} className="border rounded p-2">
+                    <select value={newTx.currency} title="Devise de la transaction, le montant sera converti en XOF pour le reporting" onChange={e=>setNewTx({...newTx, currency:e.target.value})} className="border rounded p-2">
                       <option value="XOF">XOF</option>
                       <option value="USD">USD</option>
                       <option value="EUR">EUR</option>
