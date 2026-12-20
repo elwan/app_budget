@@ -468,7 +468,7 @@ function App() {
                       <tr key={t.id} className={dark ? 'border-t border-slate-700' : 'border-t'}>
                         <td className="p-2">{t.id}</td>
                         <td className="p-2">{t.description}</td>
-                        <td className="p-2">{t.amount_original?.toLocaleString()} {t.currency_original}</td>
+                        <td className="p-2">{t.amount_original?.toLocaleString()} <span className="inline-block bg-slate-700 text-white text-[10px] px-1.5 py-0.5 rounded">{t.currency_original}</span></td>
                         <td className="p-2">{t.amount_xof?.toLocaleString()} XOF</td>
                         <td className="p-2">{t.transaction_type}</td>
                         <td className="p-2">{t.recurrence_frequency || '-'}</td>
