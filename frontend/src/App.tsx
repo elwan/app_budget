@@ -229,6 +229,22 @@ function App() {
                   </div>
                 ))}
               </div>
+              <div className={dark ? 'bg-slate-800 rounded-xl shadow p-4 border border-slate-700 mb-6' : 'bg-white rounded-xl shadow p-4 border mb-6'}>
+                <h4 className="font-semibold mb-2">Progression globale budget</h4>
+                {(() => {
+                  const total = summary.total_budget || 1;
+                  const spent = summary.total_spent || 0;
+                  const pct = Math.min(100, Math.round((spent / total) * 100));
+                  return (
+                    <div>
+                      <div className="w-full bg-slate-300 rounded h-3 overflow-hidden">
+                        <div className="h-3 bg-green-500" style={{width: `${pct}%`}}></div>
+                      </div>
+                      <div className="text-xs mt-1">{pct}% utilisé – {spent.toLocaleString()} XOF / {total.toLocaleString()} XOF</div>
+                    </div>
+                  );
+                })()}
+              </div>
               <div className="grid grid-cols-2 gap-4 mb-6">
                 <div className={dark ? 'bg-slate-800 rounded-xl shadow p-4 border border-slate-700' : 'bg-white rounded-xl shadow p-4 border'}>
                   <h4 className="font-semibold mb-2">Restant par projet</h4>
