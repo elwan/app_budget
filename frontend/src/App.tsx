@@ -358,7 +358,7 @@ function App() {
                   const budget = p.budget_initial_xof
                   const pct = budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0
                   const projFile = projectFiles[p.id] || null
-                  return <li key={p.id} className="p-3">
+                  return <li key={p.id} className="p-3" style={{marginLeft: p.parent_id ? '1rem' : '0'}}>
                     <div className="flex justify-between items-center mb-1">
                       <span className="font-medium">{p.parent_id ? '↳ ' : ''}{p.name}{p.parent_id ? ` (parent ${projects.find(pp=>pp.id===p.parent_id)?.name})` : ''}</span>
                       {statusBadge(p.status)}
