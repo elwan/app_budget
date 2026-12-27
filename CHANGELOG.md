@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.9.2 - 2026-12-27
+### Ajouts
+- Barre de progression globale budget sur le Dashboard
+- Badge devise dans le tableau transactions
+- Badge nombre de sous-projets et indentation visuelle des sous-projets
+- Hints/placeholders renforcés sur Description, Tags et devise transactions
+
 ## v1.9.1 - 2026-12-18
 ### Corrections
 - Correction parse Vite frontend : accolade manquante sur fermeture du `pagedTx.map` dans App.tsx

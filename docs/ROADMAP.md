@@ -30,6 +30,7 @@
 - [x] v1.8.0 : Multi-devises avec conversion en XOF, export comptable CSV, hints UI montants
 - [x] v1.9.0 : Audit sécurité inputs, proposition catégories, breakdown sous-projets, liaison documents dynamique
 - [x] v1.9.1 : Correction parse Vite frontend App.tsx – accolade manquante sur fermeture map transactions, rebuild image frontend, redémarrage conteneur
+- [x] v1.9.2 : Barre progression globale budget, badge devise transactions, badge nombre sous-projets et indentation visuelle
 
 ## Phase 5 - Mobile
 - [x] Expo React Native scaffold
