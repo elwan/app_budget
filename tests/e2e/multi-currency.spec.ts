@@ -15,5 +15,7 @@ test('project creation shows subproject parent selector', async ({ page }) => {
   await page.waitForSelector('text=Budget App', {timeout:10000});
   await page.getByRole('button', { name: 'Nouveau projet' }).click();
   await expect(page.locator('input[placeholder="Nom du projet"]')).toBeVisible();
-  await expect(page.getByText('Projet parent')).toBeVisible();
+  const parentSelect = page.locator('select').last();
+  await expect(parentSelect).toBeVisible();
+  await expect(parentSelect.locator('option').first()).toHaveText(/Projet parent/);
 });
