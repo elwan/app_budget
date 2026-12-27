@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.11.0 - 2026-12-27
+### Ajouts
+- Alertes budget proche limite : barre colorée (bleu/jaune/rouge) et messages à 60% et 80%
+
 ## v1.10.0 - 2026-12-27
 ### Ajouts
 - Recherche globale dans le header (projets, transactions, tags)

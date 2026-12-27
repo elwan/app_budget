@@ -32,6 +32,7 @@
 - [x] v1.9.1 : Correction parse Vite frontend App.tsx – accolade manquante sur fermeture map transactions, rebuild image frontend, redémarrage conteneur
 - [x] v1.9.2 : Barre progression globale budget, badge devise transactions, badge nombre sous-projets et indentation visuelle
 - [x] v1.10.0 : Recherche globale header, export comptable CSV amélioré, renforcement sécurité inputs
+- [x] v1.11.0 : Alertes budget proche limite (60%/80%)
 
 ## Phase 5 - Mobile
 - [x] Expo React Native scaffold
