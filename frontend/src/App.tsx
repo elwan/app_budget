@@ -372,9 +372,9 @@ function App() {
                     </div>
                     <div className="text-xs opacity-70 mb-1">Budget {budget.toLocaleString()} XOF • Dépensé {spent.toLocaleString()} XOF • Restant {p.remaining_xof.toLocaleString()} XOF</div>
                     <div className="w-full bg-slate-300 rounded h-2 overflow-hidden">
-                      <div className="h-2 bg-blue-500" style={{width: `${pct}%`}}></div>
+                      <div className={pct>=80 ? 'h-2 bg-red-500' : pct>=60 ? 'h-2 bg-yellow-500' : 'h-2 bg-blue-500'} style={{width: `${pct}%`}}></div>
                     </div>
-                    <div className="text-right text-xs mt-1 mb-2">{pct}% utilisé</div>
+                    <div className="text-right text-xs mt-1 mb-2">{pct}% utilisé {pct>=80 && <span className="text-red-600 font-semibold">⚠️ Alerte budget proche limite</span>} {pct>=60 && pct<80 && <span className="text-yellow-600">⚠️ Budget à surveiller</span>}</div>
                     <div className="flex gap-2 items-center">
                       <input type="file" onChange={e=>setProjectFiles(prev=>({...prev, [p.id]: e.target.files?.[0]||null}))} className="text-xs"/>
                       <button onClick={async()=>{ if(!projFile) return; const form=new FormData(); form.append('file', projFile); const r=await fetch(`https://api.budget.local/projects/${p.id}/document`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form}); if(r.ok){ alert('Document uploadé'); setProjectFiles(prev=>({...prev, [p.id]: null})) } else alert('Erreur upload') }} className="text-xs bg-slate-700 text-white px-2 py-1 rounded">Uploader doc</button>
