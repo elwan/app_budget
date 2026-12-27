@@ -126,8 +126,10 @@ def security_check(value: str) -> None:
     # Simple heuristic for suspicious patterns
     if not isinstance(value, str):
         return
+    if len(value) > 2000:
+        raise HTTPException(status_code=400, detail="Input too long")
     lowered = value.lower()
-    patterns = ["<script", "javascript:", "onerror=", "onload=", "union select", "drop table", "--", "/*", "*/"]
+    patterns = ["<script", "javascript:", "onerror=", "onload=", "union select", "drop table", "--", "/*", "*/", "<img", "<svg", "data:text/html"]
     for p in patterns:
         if p in lowered:
             raise HTTPException(status_code=400, detail="Suspicious input detected")
@@ -306,6 +308,12 @@ def create_transaction(payload: TransactionCreate, user=Depends(get_current_user
     # Vérifier accès projet
     require_project_access(payload.project_id, user)
     security_check(payload.description)
+    if payload.tags:
+        if isinstance(payload.tags, list):
+            for tag in payload.tags:
+                security_check(str(tag))
+        else:
+            security_check(str(payload.tags))
     amount_original = float(payload.amount_xof)
     currency = payload.currency.upper()
     amount_xof = convert_to_xof(amount_original, currency)
