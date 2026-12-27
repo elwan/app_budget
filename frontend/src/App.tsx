@@ -358,9 +358,10 @@ function App() {
                   const budget = p.budget_initial_xof
                   const pct = budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0
                   const projFile = projectFiles[p.id] || null
+                  const childCount = projects.filter(pp=>pp.parent_id===p.id).length
                   return <li key={p.id} className="p-3" style={{marginLeft: p.parent_id ? '1rem' : '0'}}>
                     <div className="flex justify-between items-center mb-1">
-                      <span className="font-medium">{p.parent_id ? '↳ ' : ''}{p.name}{p.parent_id ? ` (parent ${projects.find(pp=>pp.id===p.parent_id)?.name})` : ''}</span>
+                      <span className="font-medium">{p.parent_id ? '↳ ' : ''}{p.name}{p.parent_id ? ` (parent ${projects.find(pp=>pp.id===p.parent_id)?.name})` : ''} {childCount>0 && <span className="text-xs bg-slate-200 px-1.5 py-0.5 rounded"> {childCount} sous-projet{childCount>1?'s':''}</span>}</span>
                       {statusBadge(p.status)}
                     </div>
                     <div className="text-xs opacity-70 mb-1">Budget {budget.toLocaleString()} XOF • Dépensé {spent.toLocaleString()} XOF • Restant {p.remaining_xof.toLocaleString()} XOF</div>
