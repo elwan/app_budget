@@ -29,6 +29,7 @@ function App() {
   const [projectDocs, setProjectDocs] = useState<any[]>([])
   const [dark, setDark] = useState(false)
   const [search, setSearch] = useState('')
+  const [globalSearch, setGlobalSearch] = useState('')
   const [tab, setTab] = useState<'dashboard'|'transactions'>('dashboard')
   const [showNewProject, setShowNewProject] = useState(false)
   const [newProject, setNewProject] = useState({name:'', category:'', budget_initial_xof:0, advance_xof:0, parent_id:null, budget_currency:'XOF', advance_currency:'XOF'})
@@ -100,7 +101,11 @@ function App() {
     if(r.ok){ alert('Uploadé'); loadProjectDocs(selectedPid) } else { alert('Erreur upload') }
   }
 
-  const filteredProjects = useMemo(()=> projects.filter(p=>p.name.toLowerCase().includes(search.toLowerCase())), [projects, search])
+  const filteredProjects = useMemo(()=> projects.filter(p=>{
+    const q = (search || globalSearch).toLowerCase()
+    if(!q) return true
+    return p.name.toLowerCase().includes(q) || (p.category||'').toLowerCase().includes(q)
+  }), [projects, search, globalSearch])
   const chartData = useMemo(()=> filteredProjects.map(p=>({name:p.name.slice(0,12), remaining:p.remaining_xof})), [filteredProjects])
   const projectSpentMap = useMemo(()=> {
     const map = new Map<number, number>()
@@ -156,11 +161,11 @@ function App() {
   }, [transactions])
 
   const filteredTx = useMemo(()=>{
-    const q = txSearch.toLowerCase()
+    const q = (txSearch || globalSearch).toLowerCase()
     const min = txAmountMin ? Number(txAmountMin) : null
     const max = txAmountMax ? Number(txAmountMax) : null
     return transactions.filter(t=>{
-      const matches = t.description.toLowerCase().includes(q) || t.project.toLowerCase().includes(q)
+      const matches = t.description.toLowerCase().includes(q) || t.project.toLowerCase().includes(q) || (Array.isArray(t.tags) && t.tags.some(tag=>tag.toLowerCase().includes(q)))
       if(!matches) return false
       if(txDateFrom && t.transaction_date < txDateFrom) return false
       if(txDateTo && t.transaction_date > txDateTo) return false
@@ -168,7 +173,7 @@ function App() {
       if(max !== null && t.amount_xof > max) return false
       return true
     })
-  }, [transactions, txSearch, txDateFrom, txDateTo, txAmountMin, txAmountMax])
+  }, [transactions, txSearch, globalSearch, txDateFrom, txDateTo, txAmountMin, txAmountMax])
   const pagedTx = useMemo(()=>{
     const start = (txPage-1)*pageSize
     return filteredTx.slice(start, start+pageSize)
@@ -197,6 +202,7 @@ function App() {
     <div className={dark ? 'min-h-screen bg-slate-900 text-slate-100' : 'min-h-screen bg-slate-50 text-slate-800'}>
       <header className="bg-slate-900 text-white p-4 flex justify-between items-center">
         <span className="font-semibold">Budget App</span>
+        <input placeholder="Recherche globale projets / transactions / tags" title="Rechercher dans tous les projets, transactions et tags" value={globalSearch} onChange={e=>setGlobalSearch(e.target.value)} className="border rounded p-2 text-slate-800 flex-1 mx-4"/>
         <div className="flex items-center gap-4">
           <span className="text-xs opacity-80">IP: {rateInfo.ipRemaining} / Token: {rateInfo.tokenRemaining}</span>
           <button onClick={()=>setDark(!dark)} className="px-3 py-1 rounded bg-slate-700 hover:bg-slate-600">{dark ? '☀️' : '🌙'}</button>
