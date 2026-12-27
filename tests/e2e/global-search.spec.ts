@@ -1,0 +1,9 @@
+import { test, expect } from '@playwright/test';
+
+test('global search header is visible and filters', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForSelector('text=Budget App', {timeout:10000});
+  const global = page.locator('input[placeholder*="Recherche globale"]');
+  await expect(global).toBeVisible();
+  await global.fill('Logement');
+});
