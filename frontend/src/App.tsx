@@ -180,7 +180,7 @@ function App() {
   }, [filteredTx, txPage])
 
   const exportTxCsv = () => {
-    const csv = 'id,description,amount_xof,transaction_date,project\n' + filteredTx.map(t=>`${t.id},"${t.description}",${t.amount_xof},${t.transaction_date},${t.project}`).join('\n')
+    const csv = 'id,description,amount_original,currency_original,amount_xof,transaction_date,project,transaction_type,recurrence_frequency,payment_method,payee,tags\n' + filteredTx.map(t=>`${t.id},"${t.description}",${t.amount_original},${t.currency_original},${t.amount_xof},${t.transaction_date},${t.project},${t.transaction_type||''},${t.recurrence_frequency||''},${t.payment_method_name||''},${t.payee_name||''},"${Array.isArray(t.tags)?t.tags.join('; '):''}"`).join('\n')
     const blob = new Blob([csv], {type:'text/csv'})
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a'); a.href=url; a.download='transactions.csv'; a.click()
