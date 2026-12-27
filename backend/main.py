@@ -443,6 +443,50 @@ def accounting_export(user=Depends(get_current_user)):
     output.seek(0)
     return StreamingResponse(io.BytesIO(output.getvalue().encode('utf-8')), media_type='text/csv', headers={'Content-Disposition':'attachment; filename=export_comptable.csv'})
 
+@app.get("/reports/accounting.xlsx")
+def accounting_export_xlsx(user=Depends(get_current_user)):
+    from openpyxl import Workbook
+    import io
+    from fastapi.responses import StreamingResponse
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT t.transaction_date, p.name, t.description, t.amount_original, t.currency_original, t.amount_xof,
+               pmtd.name, pye.name, t.tags, p.category
+        FROM transactions t
+        JOIN projects p ON p.id=t.project_id
+        JOIN project_members pm ON pm.project_id=p.id
+        LEFT JOIN payment_methods pmtd ON pmtd.id = t.payment_method_id
+        LEFT JOIN payees pye ON pye.id = t.payee_id
+        WHERE pm.user_id=%s
+        ORDER BY t.transaction_date DESC
+    """, (user["user_id"],))
+    rows = cur.fetchall()
+    conn.close()
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Transactions'
+    ws.append(['Date','Projet','Categorie','Description','Montant_Original','Devise','Montant_XOF','Moyen_Paiement','Contrepartie','Tags'])
+    for r in rows:
+        date_, proj, desc, amt_orig, cur_, amt_xof, pay_method, payee, tags, cat = r
+        ws.append([str(date_), proj, cat or '', desc, float(amt_orig or 0), cur_, float(amt_xof or 0), pay_method or '', payee or '', ','.join(tags) if tags else ''])
+    ws2 = wb.create_sheet('Resume_categories')
+    ws2.append(['Categorie','Budget','Depenses','Restant'])
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("SELECT category, SUM(budget_initial_xof) FROM projects WHERE id IN (SELECT project_id FROM project_members WHERE user_id=%s) GROUP BY category", (user['user_id'],))
+    budget_by_cat = dict(cur.fetchall())
+    cur.execute("SELECT p.category, SUM(t.amount_xof) FROM transactions t JOIN projects p ON p.id=t.project_id JOIN project_members pm ON pm.project_id=p.id WHERE pm.user_id=%s GROUP BY p.category", (user['user_id'],))
+    spent_by_cat = dict(cur.fetchall())
+    conn.close()
+    for cat in sorted(set(list(budget_by_cat.keys())+list(spent_by_cat.keys()))):
+        b = float(budget_by_cat.get(cat) or 0); s = float(spent_by_cat.get(cat) or 0)
+        ws2.append([cat or 'Sans categorie', b, s, b-s])
+    out = io.BytesIO()
+    wb.save(out)
+    out.seek(0)
+    return StreamingResponse(out, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers={'Content-Disposition':'attachment; filename=export_comptable.xlsx'})
+
 @app.post("/transactions/{tid}/document")
 def upload_document(tid:int, file:UploadFile = File(...), user=Depends(get_current_user)):
     # Vérifier accès au projet lié à la transaction
