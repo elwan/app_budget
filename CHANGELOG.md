@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.10.0 - 2026-12-27
+### Ajouts
+- Recherche globale dans le header (projets, transactions, tags)
+- Export comptable CSV amélioré avec devise, type, fréquence, paiement, contrepartie, tags
+- Renforcement sécurité inputs : longueur max, patterns étendus, validation tags
+
 ## v1.9.2 - 2026-12-27
 ### Ajouts
 - Barre de progression globale budget sur le Dashboard
