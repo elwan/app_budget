@@ -148,6 +148,7 @@ class ProjectOut(BaseModel):
     start_date: str | None = None
     end_date: str | None = None
     funding_source: str | None = None
+    is_archived: bool = False
 
 @app.get("/health")
 def health():
@@ -235,14 +236,14 @@ def list_projects(user=Depends(get_current_user)):
     conn = get_conn()
     cur = conn.cursor()
     cur.execute("""
-        SELECT p.id,p.name,p.category,p.budget_initial_xof,p.advance_xof,p.remaining_xof,p.status,p.parent_id,p.budget_currency,p.advance_currency,p.start_date,p.end_date,p.funding_source
+        SELECT p.id,p.name,p.category,p.budget_initial_xof,p.advance_xof,p.remaining_xof,p.status,p.parent_id,p.budget_currency,p.advance_currency,p.start_date,p.end_date,p.funding_source,p.is_archived
         FROM projects p
         JOIN project_members pm ON pm.project_id=p.id
         WHERE pm.user_id=%s
     """, (user["user_id"],))
     rows = cur.fetchall()
     conn.close()
-    return [{"id":r[0],"name":r[1],"category":r[2],"budget_initial_xof":float(r[3] or 0),"advance_xof":float(r[4] or 0),"remaining_xof":float(r[5] or 0),"status":r[6],"parent_id":r[7],"budget_currency":r[8],"advance_currency":r[9],"start_date":str(r[10]) if r[10] else None,"end_date":str(r[11]) if r[11] else None,"funding_source":r[12]} for r in rows]
+    return [{"id":r[0],"name":r[1],"category":r[2],"budget_initial_xof":float(r[3] or 0),"advance_xof":float(r[4] or 0),"remaining_xof":float(r[5] or 0),"status":r[6],"parent_id":r[7],"budget_currency":r[8],"advance_currency":r[9],"start_date":str(r[10]) if r[10] else None,"end_date":str(r[11]) if r[11] else None,"funding_source":r[12],"is_archived":bool(r[13])} for r in rows]
 
 class ProjectCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=200)
@@ -411,6 +412,63 @@ def delete_project(project_id:int, user=Depends(get_current_user)):
     conn.close()
     return {"deleted":True, "id":project_id}
 
+@app.post("/projects/bulk-delete")
+def bulk_delete_projects(payload: dict, user=Depends(get_current_user)):
+    ids = payload.get("ids", [])
+    if not isinstance(ids, list) or not ids:
+        raise HTTPException(400, "ids required")
+    conn = get_conn()
+    cur = conn.cursor()
+    deleted = []
+    for pid in ids:
+        try:
+            require_project_access(pid, user)
+            cur.execute("DELETE FROM projects WHERE id=%s", (pid,))
+            if cur.rowcount:
+                deleted.append(pid)
+        except Exception:
+            continue
+    conn.commit()
+    conn.close()
+    return {"deleted": deleted}
+
+@app.post("/projects/bulk-archive")
+def bulk_archive_projects(payload: dict, user=Depends(get_current_user)):
+    ids = payload.get("ids", [])
+    archived_flag = payload.get("archived", True)
+    if not isinstance(ids, list) or not ids:
+        raise HTTPException(400, "ids required")
+    conn = get_conn()
+    cur = conn.cursor()
+    archived = []
+    for pid in ids:
+        try:
+            require_project_access(pid, user)
+            cur.execute("UPDATE projects SET is_archived=%s WHERE id=%s", (archived_flag, pid))
+            if cur.rowcount:
+                archived.append(pid)
+        except Exception:
+            continue
+    conn.commit()
+    conn.close()
+    return {"archived": archived, "is_archived": archived_flag}
+
+@app.post("/projects/{project_id}/archive")
+def archive_project(project_id:int, payload: dict | None = None, user=Depends(get_current_user)):
+    require_project_access(project_id, user)
+    flag = True
+    if payload and "archived" in payload:
+        flag = bool(payload["archived"])
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("UPDATE projects SET is_archived=%s WHERE id=%s", (flag, project_id))
+    if cur.rowcount == 0:
+        conn.close()
+        raise HTTPException(404, "Not found")
+    conn.commit()
+    conn.close()
+    return {"id":project_id, "is_archived":flag}
+
 @app.get("/payment_methods")
 def list_payment_methods(user=Depends(get_current_user)):
     conn = get_conn()
@@ -436,7 +494,7 @@ def list_transactions(project_id: int | None = None, user=Depends(get_current_us
     if project_id is not None:
         require_project_access(project_id, user)
         cur.execute("""
-            SELECT t.id, t.description, t.amount_original, t.currency_original, t.amount_xof, t.transaction_date, t.tags, t.transaction_type, t.recurrence_frequency, t.payment_method_id, pmtd.name, t.payee_id, pye.name, p.name, COALESCE(t.funding_source, p.funding_source), t.project_id
+            SELECT t.id, t.description, t.amount_original, t.currency_original, t.amount_xof, t.transaction_date, t.tags, t.transaction_type, t.recurrence_frequency, t.payment_method_id, pmtd.name, t.payee_id, pye.name, p.name, COALESCE(t.funding_source, p.funding_source), t.project_id, t.is_archived
             FROM transactions t
             JOIN projects p ON p.id=t.project_id
             LEFT JOIN payment_methods pmtd ON pmtd.id = t.payment_method_id
@@ -446,7 +504,7 @@ def list_transactions(project_id: int | None = None, user=Depends(get_current_us
         """, (project_id,))
     else:
         cur.execute("""
-            SELECT t.id, t.description, t.amount_original, t.currency_original, t.amount_xof, t.transaction_date, t.tags, t.transaction_type, t.recurrence_frequency, t.payment_method_id, pmtd.name, t.payee_id, pye.name, p.name, COALESCE(t.funding_source, p.funding_source), t.project_id
+            SELECT t.id, t.description, t.amount_original, t.currency_original, t.amount_xof, t.transaction_date, t.tags, t.transaction_type, t.recurrence_frequency, t.payment_method_id, pmtd.name, t.payee_id, pye.name, p.name, COALESCE(t.funding_source, p.funding_source), t.project_id, t.is_archived
             FROM transactions t
             JOIN projects p ON p.id=t.project_id
             JOIN project_members pm ON pm.project_id=p.id
@@ -457,7 +515,7 @@ def list_transactions(project_id: int | None = None, user=Depends(get_current_us
         """, (user["user_id"],))
     rows = cur.fetchall()
     conn.close()
-    return [{"id":r[0],"description":r[1],"amount_original":float(r[2] or 0),"currency_original":r[3],"amount_xof":float(r[4] or 0),"transaction_date":str(r[5]),"tags":r[6],"transaction_type":r[7],"recurrence_frequency":r[8],"payment_method_id":r[9],"payment_method_name":r[10],"payee_id":r[11],"payee_name":r[12],"project":r[13],"funding_source":r[14],"project_id":r[15]} for r in rows]
+    return [{"id":r[0],"description":r[1],"amount_original":float(r[2] or 0),"currency_original":r[3],"amount_xof":float(r[4] or 0),"transaction_date":str(r[5]),"tags":r[6],"transaction_type":r[7],"recurrence_frequency":r[8],"payment_method_id":r[9],"payment_method_name":r[10],"payee_id":r[11],"payee_name":r[12],"project":r[13],"funding_source":r[14],"project_id":r[15],"is_archived":bool(r[16])} for r in rows]
 
 @app.get("/projects/{project_id}/transactions")
 def list_project_transactions(project_id:int, user=Depends(get_current_user)):
@@ -502,6 +560,73 @@ def delete_transaction(tid:int, user=Depends(get_current_user)):
     conn.commit()
     conn.close()
     return {"deleted":True, "id":tid}
+
+@app.post("/transactions/bulk-delete")
+def bulk_delete_transactions(payload: dict, user=Depends(get_current_user)):
+    ids = payload.get("ids", [])
+    if not isinstance(ids, list) or not ids:
+        raise HTTPException(400, "ids required")
+    conn = get_conn()
+    cur = conn.cursor()
+    deleted = []
+    for tid in ids:
+        cur.execute("SELECT project_id FROM transactions WHERE id=%s", (tid,))
+        row = cur.fetchone()
+        if not row:
+            continue
+        try:
+            require_project_access(row[0], user)
+            cur.execute("DELETE FROM transactions WHERE id=%s", (tid,))
+            if cur.rowcount:
+                deleted.append(tid)
+        except Exception:
+            continue
+    conn.commit()
+    conn.close()
+    return {"deleted": deleted}
+
+@app.post("/transactions/bulk-archive")
+def bulk_archive_transactions(payload: dict, user=Depends(get_current_user)):
+    ids = payload.get("ids", [])
+    archived_flag = payload.get("archived", True)
+    if not isinstance(ids, list) or not ids:
+        raise HTTPException(400, "ids required")
+    conn = get_conn()
+    cur = conn.cursor()
+    archived = []
+    for tid in ids:
+        cur.execute("SELECT project_id FROM transactions WHERE id=%s", (tid,))
+        row = cur.fetchone()
+        if not row:
+            continue
+        try:
+            require_project_access(row[0], user)
+            cur.execute("UPDATE transactions SET is_archived=%s WHERE id=%s", (archived_flag, tid))
+            if cur.rowcount:
+                archived.append(tid)
+        except Exception:
+            continue
+    conn.commit()
+    conn.close()
+    return {"archived": archived, "is_archived": archived_flag}
+
+@app.post("/transactions/{tid}/archive")
+def archive_transaction(tid:int, payload: dict | None = None, user=Depends(get_current_user)):
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("SELECT project_id FROM transactions WHERE id=%s", (tid,))
+    row = cur.fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(404, "Not found")
+    require_project_access(row[0], user)
+    flag = True
+    if payload and "archived" in payload:
+        flag = bool(payload["archived"])
+    cur.execute("UPDATE transactions SET is_archived=%s WHERE id=%s", (flag, tid))
+    conn.commit()
+    conn.close()
+    return {"id":tid, "is_archived":flag}
 
 @app.get("/reports/summary")
 def summary(user=Depends(get_current_user)):

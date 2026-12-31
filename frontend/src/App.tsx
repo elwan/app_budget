@@ -1,8 +1,8 @@
 import React, { useEffect, useState, useMemo } from 'react'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LineChart, Line } from 'recharts'
 
-type Project = {id:number; name:string; category:string|null; budget_initial_xof:number; advance_xof:number; remaining_xof:number; status:string|null; parent_id?:number|null; budget_currency?:string; advance_currency?:string; start_date?:string|null; end_date?:string|null; funding_source?:string|null}
-type Transaction = {id:number; description:string; amount_original:number; currency_original:string; amount_xof:number; transaction_date:string; project:string; project_id?:number; tags?:string[]; transaction_type?:string; recurrence_frequency?:string; payment_method_name?:string; payee_name?:string; funding_source?:string|null}
+type Project = {id:number; name:string; category:string|null; budget_initial_xof:number; advance_xof:number; remaining_xof:number; status:string|null; parent_id?:number|null; budget_currency?:string; advance_currency?:string; start_date?:string|null; end_date?:string|null; funding_source?:string|null; is_archived?:boolean}
+type Transaction = {id:number; description:string; amount_original:number; currency_original:string; amount_xof:number; transaction_date:string; project:string; project_id?:number; tags?:string[]; transaction_type?:string; recurrence_frequency?:string; payment_method_name?:string; payee_name?:string; funding_source?:string|null; is_archived?:boolean}
 
 const DEFAULT_CATEGORIES = ['Logement','Alimentation','Transport','Santé','Éducation','Loisirs','Vêtements','Épargne/Investissement','Factures & Abonnements','Famille/Enfants','Voyages','Divers']
 
@@ -55,6 +55,9 @@ function App() {
   const [suggestedCategory, setSuggestedCategory] = useState<string | null>(null)
   const [projectFiles, setProjectFiles] = useState<Record<number, File|null>>({})
   const [txFiles, setTxFiles] = useState<Record<number, File|null>>({})
+  const [selectedProjectIds, setSelectedProjectIds] = useState<number[]>([])
+  const [selectedTxIds, setSelectedTxIds] = useState<number[]>([])
+  const [showArchived, setShowArchived] = useState(false)
 
   useEffect(()=>{
     fetch('https://api.budget.local/auth/login', {
@@ -107,10 +110,11 @@ function App() {
   }
 
   const filteredProjects = useMemo(()=> projects.filter(p=>{
+    if(p.is_archived && !showArchived) return false
     const q = (search || globalSearch).toLowerCase()
     if(!q) return true
     return p.name.toLowerCase().includes(q) || (p.category||'').toLowerCase().includes(q)
-  }), [projects, search, globalSearch])
+  }), [projects, search, globalSearch, showArchived])
   const chartData = useMemo(()=> filteredProjects.map(p=>({name:p.name.slice(0,12), remaining:p.remaining_xof})), [filteredProjects])
   const projectSpentMap = useMemo(()=> {
     const map = new Map<number, number>()
@@ -170,6 +174,7 @@ function App() {
     const min = txAmountMin ? Number(txAmountMin) : null
     const max = txAmountMax ? Number(txAmountMax) : null
     return transactions.filter(t=>{
+      if(t.is_archived && !showArchived) return false
       if(selectedProjectId !== null && t.project_id !== selectedProjectId) return false
       const matches = !q || t.description.toLowerCase().includes(q) || t.project.toLowerCase().includes(q) || (Array.isArray(t.tags) && t.tags.some(tag=>tag.toLowerCase().includes(q)))
       if(!matches) return false
@@ -179,7 +184,7 @@ function App() {
       if(max !== null && t.amount_xof > max) return false
       return true
     })
-  }, [transactions, txSearch, globalSearch, selectedProjectId, txDateFrom, txDateTo, txAmountMin, txAmountMax])
+  }, [transactions, txSearch, globalSearch, selectedProjectId, showArchived, txDateFrom, txDateTo, txAmountMin, txAmountMax])
   const pagedTx = useMemo(()=>{
     const start = (txPage-1)*pageSize
     return filteredTx.slice(start, start+pageSize)
@@ -382,6 +387,13 @@ function App() {
                   }} className="mt-2 bg-slate-900 text-white px-4 py-2 rounded">{editingProjectId ? 'Modifier projet' : 'Créer projet'}</button>
                 </div>
               )}
+              <div className="flex gap-2 items-center mb-3">
+                <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={showArchived} onChange={e=>setShowArchived(e.target.checked)}/> Afficher archivés</label>
+                {selectedProjectIds.length>0 && <>
+                  <button onClick={async()=>{ const r=await fetch('https://api.budget.local/projects/bulk-archive',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({ids:selectedProjectIds, archived:true})}); if(r.ok){ setSelectedProjectIds([]); fetch('https://api.budget.local/projects',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setProjects) } }} className="text-xs bg-slate-700 text-white px-2 py-1 rounded">Archiver sélection ({selectedProjectIds.length})</button>
+                  <button onClick={async()=>{ if(!confirm('Supprimer la sélection ?')) return; const r=await fetch('https://api.budget.local/projects/bulk-delete',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({ids:selectedProjectIds})}); if(r.ok){ setSelectedProjectIds([]); fetch('https://api.budget.local/projects',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setProjects) } }} className="text-xs bg-red-600 text-white px-2 py-1 rounded">Supprimer sélection</button>
+                </>}
+              </div>
               <ul className={dark ? 'bg-slate-800 rounded-xl shadow divide-y mb-6 border border-slate-700' : 'bg-white rounded-xl shadow divide-y mb-6'}>
                 {filteredProjects.map(p=> {
                   const spent = projectCumulativeSpentMap.get(p.id) || 0
@@ -391,6 +403,7 @@ function App() {
                   const childCount = projects.filter(pp=>pp.parent_id===p.id).length
                   return <li key={p.id} className="p-3" style={{marginLeft: p.parent_id ? '1rem' : '0'}}>
                     <div className="flex justify-between items-center mb-1">
+                      <input type="checkbox" checked={selectedProjectIds.includes(p.id)} onChange={e=>setSelectedProjectIds(prev=>e.target.checked?[...prev,p.id]:prev.filter(id=>id!==p.id))} aria-label={`Sélectionner ${p.name}`} />
                       <span className="font-medium">{p.parent_id ? '↳ ' : ''}{p.name}{p.parent_id ? ` (parent ${projects.find(pp=>pp.id===p.parent_id)?.name})` : ''} {childCount>0 && <span className="text-xs bg-slate-200 px-1.5 py-0.5 rounded"> {childCount} sous-projet{childCount>1?'s':''}</span>}</span>
                       {statusBadge(p.status)}
                     </div>
@@ -403,6 +416,7 @@ function App() {
                       <button onClick={()=>{ setSelectedProjectId(p.id); setTxSearch(''); setTab('transactions') }} className="text-xs bg-slate-900 text-white px-2 py-1 rounded">Voir transactions</button>
                       <button onClick={()=>{ setEditingProjectId(p.id); setNewProject({name:p.name, category:p.category||'', budget_initial_xof:String(p.budget_initial_xof), advance_xof:String(p.advance_xof), parent_id:p.parent_id ?? null, budget_currency:p.budget_currency||'XOF', advance_currency:p.advance_currency||'XOF', start_date:p.start_date||'', end_date:p.end_date||'', funding_source:p.funding_source||''}); setShowNewProject(true) }} className="text-xs bg-slate-600 text-white px-2 py-1 rounded">Modifier</button>
                       <button onClick={async()=>{ if(!confirm(`Supprimer le projet « ${p.name} » ?`)) return; const r=await fetch(`https://api.budget.local/projects/${p.id}`,{method:'DELETE',headers:{Authorization:`Bearer ${token}`}}); if(r.ok){ fetch('https://api.budget.local/projects',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setProjects) } else alert('Erreur suppression') }} className="text-xs bg-red-600 text-white px-2 py-1 rounded">Supprimer</button>
+                      <button onClick={async()=>{ const r=await fetch(`https://api.budget.local/projects/${p.id}/archive`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({archived:!p.is_archived})}); if(r.ok){ fetch('https://api.budget.local/projects',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setProjects) } }} className="text-xs bg-yellow-600 text-white px-2 py-1 rounded">{p.is_archived ? 'Désarchiver' : 'Archiver'}</button>
                       <input type="file" onChange={e=>setProjectFiles(prev=>({...prev, [p.id]: e.target.files?.[0]||null}))} className="text-xs"/>
                       <button onClick={async()=>{ if(!projFile) return; const form=new FormData(); form.append('file', projFile); const r=await fetch(`https://api.budget.local/projects/${p.id}/document`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form}); if(r.ok){ alert('Document uploadé'); setProjectFiles(prev=>({...prev, [p.id]: null})) } else alert('Erreur upload') }} className="text-xs bg-slate-700 text-white px-2 py-1 rounded">Uploader doc</button>
                     </div>
@@ -489,6 +503,13 @@ function App() {
                   }} className="mt-2 bg-slate-900 text-white px-4 py-2 rounded">{editingTxId ? 'Modifier transaction' : 'Créer transaction'}</button>
                 </div>
               )}
+              <div className="flex gap-2 items-center mb-3">
+                <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={showArchived} onChange={e=>setShowArchived(e.target.checked)}/> Afficher archivés</label>
+                {selectedTxIds.length>0 && <>
+                  <button onClick={async()=>{ const r=await fetch('https://api.budget.local/transactions/bulk-archive',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({ids:selectedTxIds, archived:true})}); if(r.ok){ setSelectedTxIds([]); fetch('https://api.budget.local/transactions',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setTransactions) } }} className="text-xs bg-slate-700 text-white px-2 py-1 rounded">Archiver sélection ({selectedTxIds.length})</button>
+                  <button onClick={async()=>{ if(!confirm('Supprimer la sélection ?')) return; const r=await fetch('https://api.budget.local/transactions/bulk-delete',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({ids:selectedTxIds})}); if(r.ok){ setSelectedTxIds([]); fetch('https://api.budget.local/transactions',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setTransactions) } }} className="text-xs bg-red-600 text-white px-2 py-1 rounded">Supprimer sélection</button>
+                </>}
+              </div>
               <div className={dark ? 'bg-slate-800 rounded-xl shadow border border-slate-700 overflow-x-auto' : 'bg-white rounded-xl shadow border overflow-x-auto'}>
                 <table className="w-full text-sm">
                   <thead className={dark ? 'bg-slate-700' : 'bg-slate-100'}>
@@ -506,6 +527,7 @@ function App() {
                       <th className="p-2 text-left">Projet</th>
                       <th className="p-2 text-left">Document</th>
                       <th className="p-2 text-left">Actions</th>
+                      <th className="p-2 text-left"><input type="checkbox" checked={pagedTx.length>0 && pagedTx.every(t=>selectedTxIds.includes(t.id))} onChange={e=>setSelectedTxIds(prev=>e.target.checked?Array.from(new Set([...prev, ...pagedTx.map(t=>t.id)])):prev.filter(id=>!pagedTx.map(t=>t.id).includes(id)))} aria-label="Tout sélectionner"/></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -530,8 +552,10 @@ function App() {
                         </td>
                         <td className="p-2">
                           <button onClick={()=>{ setEditingTxId(t.id); setNewTx({project_id:t.project_id||1, description:t.description, amount_xof:String(t.amount_xof), transaction_date:t.transaction_date, currency:t.currency_original||'XOF', tags:Array.isArray(t.tags)?t.tags.join(', '):'', transaction_type:t.transaction_type||'simple', recurrence_frequency:t.recurrence_frequency||'', payment_method_id:t.payment_method_id||null, payee_id:t.payee_id||null, funding_source:t.funding_source||''}); setShowNewTx(true) }} className="text-xs bg-slate-600 text-white px-2 py-1 rounded">Modifier</button>{' '}
-                          <button onClick={async()=>{ if(!confirm(`Supprimer la transaction #${t.id} ?`)) return; const r=await fetch(`https://api.budget.local/transactions/${t.id}`,{method:'DELETE',headers:{Authorization:`Bearer ${token}`}}); if(r.ok){ fetch('https://api.budget.local/transactions',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setTransactions) } else alert('Erreur suppression') }} className="text-xs bg-red-600 text-white px-2 py-1 rounded">Supprimer</button>
+                          <button onClick={async()=>{ if(!confirm(`Supprimer la transaction #${t.id} ?`)) return; const r=await fetch(`https://api.budget.local/transactions/${t.id}`,{method:'DELETE',headers:{Authorization:`Bearer ${token}`}}); if(r.ok){ fetch('https://api.budget.local/transactions',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setTransactions) } else alert('Erreur suppression') }} className="text-xs bg-red-600 text-white px-2 py-1 rounded">Supprimer</button>{' '}
+                          <button onClick={async()=>{ const r=await fetch(`https://api.budget.local/transactions/${t.id}/archive`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify({archived:!t.is_archived})}); if(r.ok){ fetch('https://api.budget.local/transactions',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setTransactions) } }} className="text-xs bg-yellow-600 text-white px-2 py-1 rounded">{t.is_archived ? 'Désarchiver' : 'Archiver'}</button>
                         </td>
+                        <td className="p-2"><input type="checkbox" checked={selectedTxIds.includes(t.id)} onChange={e=>setSelectedTxIds(prev=>e.target.checked?[...prev,t.id]:prev.filter(id=>id!==t.id))} aria-label={`Sélectionner transaction ${t.id}`}/></td>
                       </tr>
                     )})}
                   </tbody>
