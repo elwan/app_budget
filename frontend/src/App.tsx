@@ -33,6 +33,8 @@ function App() {
   const [globalSearch, setGlobalSearch] = useState('')
   const [tab, setTab] = useState<'dashboard'|'transactions'>('dashboard')
   const [showNewProject, setShowNewProject] = useState(false)
+  const [editingProjectId, setEditingProjectId] = useState<number | null>(null)
+  const [editingTxId, setEditingTxId] = useState<number | null>(null)
   const [newProject, setNewProject] = useState({name:'', category:'', budget_initial_xof:'', advance_xof:'', parent_id:null, budget_currency:'XOF', advance_currency:'XOF', start_date:'', end_date:'', funding_source:''})
   const [showNewTx, setShowNewTx] = useState(false)
   const [newTx, setNewTx] = useState({project_id:1, description:'', amount_xof:'', transaction_date:'', currency:'XOF', tags:'', transaction_type:'simple', recurrence_frequency:'', payment_method_id:null, payee_id:null, funding_source:''})
@@ -372,10 +374,12 @@ function App() {
                   <p className="text-xs opacity-70 mt-2">Montant total = budget prévu • Montant déjà versé = avance déjà reçue • Dates de début/fin au format JJ/MM/AAAA</p>
                   <button onClick={async()=>{
                     const payload = {...newProject, budget_initial_xof:Number(newProject.budget_initial_xof||0), advance_xof:Number(newProject.advance_xof||0), start_date:newProject.start_date||null, end_date:newProject.end_date||null, funding_source:newProject.funding_source||null}
-                    const r = await fetch('https://api.budget.local/projects',{method:'POST',headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`}, body:JSON.stringify(payload)})
-                    if(r.ok){ setShowNewProject(false); setNewProject({name:'', category:'', budget_initial_xof:'', advance_xof:'', parent_id:null, budget_currency:'XOF', advance_currency:'XOF', start_date:'', end_date:'', funding_source:''}); fetch('https://api.budget.local/projects',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setProjects) }
-                    else alert('Erreur création')
-                  }} className="mt-2 bg-slate-900 text-white px-4 py-2 rounded">Créer projet</button>
+                    const url = editingProjectId ? `https://api.budget.local/projects/${editingProjectId}` : 'https://api.budget.local/projects'
+                    const method = editingProjectId ? 'PUT' : 'POST'
+                    const r = await fetch(url,{method,headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`}, body:JSON.stringify(payload)})
+                    if(r.ok){ setShowNewProject(false); setEditingProjectId(null); setNewProject({name:'', category:'', budget_initial_xof:'', advance_xof:'', parent_id:null, budget_currency:'XOF', advance_currency:'XOF', start_date:'', end_date:'', funding_source:''}); fetch('https://api.budget.local/projects',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setProjects) }
+                    else alert(editingProjectId ? 'Erreur modification' : 'Erreur création')
+                  }} className="mt-2 bg-slate-900 text-white px-4 py-2 rounded">{editingProjectId ? 'Modifier projet' : 'Créer projet'}</button>
                 </div>
               )}
               <ul className={dark ? 'bg-slate-800 rounded-xl shadow divide-y mb-6 border border-slate-700' : 'bg-white rounded-xl shadow divide-y mb-6'}>
@@ -397,6 +401,8 @@ function App() {
                     <div className="text-right text-xs mt-1 mb-2">{pct}% utilisé {pct>=80 && <span className="text-red-600 font-semibold">⚠️ Alerte budget proche limite</span>} {pct>=60 && pct<80 && <span className="text-yellow-600">⚠️ Budget à surveiller</span>}</div>
                     <div className="flex gap-2 items-center flex-wrap">
                       <button onClick={()=>{ setSelectedProjectId(p.id); setTxSearch(''); setTab('transactions') }} className="text-xs bg-slate-900 text-white px-2 py-1 rounded">Voir transactions</button>
+                      <button onClick={()=>{ setEditingProjectId(p.id); setNewProject({name:p.name, category:p.category||'', budget_initial_xof:String(p.budget_initial_xof), advance_xof:String(p.advance_xof), parent_id:p.parent_id ?? null, budget_currency:p.budget_currency||'XOF', advance_currency:p.advance_currency||'XOF', start_date:p.start_date||'', end_date:p.end_date||'', funding_source:p.funding_source||''}); setShowNewProject(true) }} className="text-xs bg-slate-600 text-white px-2 py-1 rounded">Modifier</button>
+                      <button onClick={async()=>{ if(!confirm(`Supprimer le projet « ${p.name} » ?`)) return; const r=await fetch(`https://api.budget.local/projects/${p.id}`,{method:'DELETE',headers:{Authorization:`Bearer ${token}`}}); if(r.ok){ fetch('https://api.budget.local/projects',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setProjects) } else alert('Erreur suppression') }} className="text-xs bg-red-600 text-white px-2 py-1 rounded">Supprimer</button>
                       <input type="file" onChange={e=>setProjectFiles(prev=>({...prev, [p.id]: e.target.files?.[0]||null}))} className="text-xs"/>
                       <button onClick={async()=>{ if(!projFile) return; const form=new FormData(); form.append('file', projFile); const r=await fetch(`https://api.budget.local/projects/${p.id}/document`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form}); if(r.ok){ alert('Document uploadé'); setProjectFiles(prev=>({...prev, [p.id]: null})) } else alert('Erreur upload') }} className="text-xs bg-slate-700 text-white px-2 py-1 rounded">Uploader doc</button>
                     </div>
@@ -464,21 +470,23 @@ function App() {
                   </div>
                   <button onClick={async()=>{
                     const payload = {...newTx, amount_xof:Number(newTx.amount_xof||0), funding_source:newTx.funding_source||null, tags: newTx.tags ? newTx.tags.split(',').map(t=>t.trim()).filter(Boolean) : []}
-                    const r = await fetch('https://api.budget.local/transactions',{method:'POST',headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`}, body:JSON.stringify(payload)})
+                    const url = editingTxId ? `https://api.budget.local/transactions/${editingTxId}` : 'https://api.budget.local/transactions'
+                    const method = editingTxId ? 'PUT' : 'POST'
+                    const r = await fetch(url,{method,headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`}, body:JSON.stringify(payload)})
                     if(r.ok){
                       const created = await r.json()
-                      const txId = created.id
-                      if(newTxFile){
+                      const txId = created.id || editingTxId
+                      if(newTxFile && !editingTxId){
                         const form = new FormData()
                         form.append('file', newTxFile)
                         await fetch(`https://api.budget.local/transactions/${txId}/document`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form})
                       }
-                      setShowNewTx(false)
+                      setShowNewTx(false); setEditingTxId(null)
                       setNewTx({project_id:1, description:'', amount_xof:'', transaction_date:'', currency:'XOF', tags:'', transaction_type:'simple', recurrence_frequency:'', payment_method_id:null, payee_id:null, funding_source:''})
                       setNewTxFile(null)
                       fetch('https://api.budget.local/transactions',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setTransactions)
-                    } else alert('Erreur création')
-                  }} className="mt-2 bg-slate-900 text-white px-4 py-2 rounded">Créer transaction</button>
+                    } else alert(editingTxId ? 'Erreur modification' : 'Erreur création')
+                  }} className="mt-2 bg-slate-900 text-white px-4 py-2 rounded">{editingTxId ? 'Modifier transaction' : 'Créer transaction'}</button>
                 </div>
               )}
               <div className={dark ? 'bg-slate-800 rounded-xl shadow border border-slate-700 overflow-x-auto' : 'bg-white rounded-xl shadow border overflow-x-auto'}>
@@ -497,6 +505,7 @@ function App() {
                       <th className="p-2 text-left">Date</th>
                       <th className="p-2 text-left">Projet</th>
                       <th className="p-2 text-left">Document</th>
+                      <th className="p-2 text-left">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -518,6 +527,10 @@ function App() {
                         <td className="p-2">
                           <input type="file" onChange={e=>setTxFiles(prev=>({...prev, [t.id]: e.target.files?.[0]||null}))} className="text-xs"/>
                           <button onClick={async()=>{ if(!txFile) return; const form=new FormData(); form.append('file', txFile); const r=await fetch(`https://api.budget.local/transactions/${t.id}/document`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form}); if(r.ok){ alert('Document uploadé'); setTxFiles(prev=>({...prev, [t.id]: null})) } else alert('Erreur upload') }} className="text-xs bg-slate-700 text-white px-2 py-1 rounded mt-1">Doc</button>
+                        </td>
+                        <td className="p-2">
+                          <button onClick={()=>{ setEditingTxId(t.id); setNewTx({project_id:t.project_id||1, description:t.description, amount_xof:String(t.amount_xof), transaction_date:t.transaction_date, currency:t.currency_original||'XOF', tags:Array.isArray(t.tags)?t.tags.join(', '):'', transaction_type:t.transaction_type||'simple', recurrence_frequency:t.recurrence_frequency||'', payment_method_id:t.payment_method_id||null, payee_id:t.payee_id||null, funding_source:t.funding_source||''}); setShowNewTx(true) }} className="text-xs bg-slate-600 text-white px-2 py-1 rounded">Modifier</button>{' '}
+                          <button onClick={async()=>{ if(!confirm(`Supprimer la transaction #${t.id} ?`)) return; const r=await fetch(`https://api.budget.local/transactions/${t.id}`,{method:'DELETE',headers:{Authorization:`Bearer ${token}`}}); if(r.ok){ fetch('https://api.budget.local/transactions',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setTransactions) } else alert('Erreur suppression') }} className="text-xs bg-red-600 text-white px-2 py-1 rounded">Supprimer</button>
                         </td>
                       </tr>
                     )})}

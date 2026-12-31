@@ -380,6 +380,37 @@ def get_project(project_id:int, user=Depends(get_current_user)):
         raise HTTPException(404, "Not found")
     return {"id":row[0],"name":row[1],"category":row[2],"budget_initial_xof":float(row[3] or 0),"advance_xof":float(row[4] or 0),"remaining_xof":float(row[5] or 0),"status":row[6],"parent_id":row[7],"budget_currency":row[8],"advance_currency":row[9],"start_date":str(row[10]) if row[10] else None,"end_date":str(row[11]) if row[11] else None,"funding_source":row[12]}
 
+@app.put("/projects/{project_id}", response_model=ProjectOut)
+def update_project(project_id:int, payload: ProjectCreate, user=Depends(get_current_user)):
+    require_project_access(project_id, user)
+    security_check(payload.name)
+    if payload.category:
+        security_check(payload.category)
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("""
+        UPDATE projects SET name=%s, category=%s, budget_initial_xof=%s, advance_xof=%s, status=%s, parent_id=%s, budget_currency=%s, advance_currency=%s, start_date=%s, end_date=%s, funding_source=%s WHERE id=%s
+    """, (payload.name, payload.category, payload.budget_initial_xof, payload.advance_xof, payload.status, payload.parent_id, payload.budget_currency, payload.advance_currency, payload.start_date, payload.end_date, payload.funding_source, project_id))
+    if cur.rowcount == 0:
+        conn.close()
+        raise HTTPException(404, "Not found")
+    conn.commit()
+    conn.close()
+    return {"id":project_id,"name":payload.name,"category":payload.category,"budget_initial_xof":float(payload.budget_initial_xof),"advance_xof":float(payload.advance_xof),"remaining_xof":float(payload.budget_initial_xof - payload.advance_xof),"status":payload.status,"parent_id":payload.parent_id,"budget_currency":payload.budget_currency,"advance_currency":payload.advance_currency,"start_date":payload.start_date,"end_date":payload.end_date,"funding_source":payload.funding_source}
+
+@app.delete("/projects/{project_id}")
+def delete_project(project_id:int, user=Depends(get_current_user)):
+    require_project_access(project_id, user)
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM projects WHERE id=%s", (project_id,))
+    if cur.rowcount == 0:
+        conn.close()
+        raise HTTPException(404, "Not found")
+    conn.commit()
+    conn.close()
+    return {"deleted":True, "id":project_id}
+
 @app.get("/payment_methods")
 def list_payment_methods(user=Depends(get_current_user)):
     conn = get_conn()
@@ -431,6 +462,46 @@ def list_transactions(project_id: int | None = None, user=Depends(get_current_us
 @app.get("/projects/{project_id}/transactions")
 def list_project_transactions(project_id:int, user=Depends(get_current_user)):
     return list_transactions(project_id=project_id, user=user)
+
+@app.put("/transactions/{tid}")
+def update_transaction(tid:int, payload: TransactionCreate, user=Depends(get_current_user)):
+    require_project_access(payload.project_id, user)
+    security_check(payload.description)
+    if payload.tags:
+        for tag in payload.tags:
+            security_check(str(tag))
+    amount_original = float(payload.amount_xof)
+    currency = payload.currency.upper()
+    amount_xof = convert_to_xof(amount_original, currency)
+    conn = get_conn()
+    cur = conn.cursor()
+    funding_source = payload.funding_source
+    if not funding_source:
+        cur.execute("SELECT funding_source FROM projects WHERE id=%s", (payload.project_id,))
+        row = cur.fetchone()
+        funding_source = row[0] if row else None
+    cur.execute("""UPDATE transactions SET project_id=%s, description=%s, amount_original=%s, currency_original=%s, amount_xof=%s, transaction_date=%s, tags=%s, transaction_type=%s, recurrence_frequency=%s, payment_method_id=%s, payee_id=%s, funding_source=%s WHERE id=%s""", (payload.project_id, payload.description, amount_original, currency, amount_xof, payload.transaction_date, payload.tags, payload.transaction_type, payload.recurrence_frequency, payload.payment_method_id, payload.payee_id, funding_source, tid))
+    if cur.rowcount == 0:
+        conn.close()
+        raise HTTPException(404, "Not found")
+    conn.commit()
+    conn.close()
+    return {"id":tid, "project_id":payload.project_id, "description":payload.description, "amount_original":amount_original, "currency_original":currency, "amount_xof":amount_xof, "transaction_date":payload.transaction_date, "tags":payload.tags, "transaction_type":payload.transaction_type, "recurrence_frequency":payload.recurrence_frequency, "payment_method_id":payload.payment_method_id, "payee_id":payload.payee_id, "funding_source":funding_source}
+
+@app.delete("/transactions/{tid}")
+def delete_transaction(tid:int, user=Depends(get_current_user)):
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("SELECT project_id FROM transactions WHERE id=%s", (tid,))
+    row = cur.fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(404, "Not found")
+    require_project_access(row[0], user)
+    cur.execute("DELETE FROM transactions WHERE id=%s", (tid,))
+    conn.commit()
+    conn.close()
+    return {"deleted":True, "id":tid}
 
 @app.get("/reports/summary")
 def summary(user=Depends(get_current_user)):
