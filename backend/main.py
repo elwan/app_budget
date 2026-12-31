@@ -145,6 +145,8 @@ class ProjectOut(BaseModel):
     parent_id: int | None = None
     budget_currency: str | None = "XOF"
     advance_currency: str | None = "XOF"
+    start_date: str | None = None
+    end_date: str | None = None
 
 @app.get("/health")
 def health():
@@ -232,14 +234,14 @@ def list_projects(user=Depends(get_current_user)):
     conn = get_conn()
     cur = conn.cursor()
     cur.execute("""
-        SELECT p.id,p.name,p.category,p.budget_initial_xof,p.advance_xof,p.remaining_xof,p.status,p.parent_id,p.budget_currency,p.advance_currency
+        SELECT p.id,p.name,p.category,p.budget_initial_xof,p.advance_xof,p.remaining_xof,p.status,p.parent_id,p.budget_currency,p.advance_currency,p.start_date,p.end_date
         FROM projects p
         JOIN project_members pm ON pm.project_id=p.id
         WHERE pm.user_id=%s
     """, (user["user_id"],))
     rows = cur.fetchall()
     conn.close()
-    return [{"id":r[0],"name":r[1],"category":r[2],"budget_initial_xof":float(r[3] or 0),"advance_xof":float(r[4] or 0),"remaining_xof":float(r[5] or 0),"status":r[6],"parent_id":r[7],"budget_currency":r[8],"advance_currency":r[9]} for r in rows]
+    return [{"id":r[0],"name":r[1],"category":r[2],"budget_initial_xof":float(r[3] or 0),"advance_xof":float(r[4] or 0),"remaining_xof":float(r[5] or 0),"status":r[6],"parent_id":r[7],"budget_currency":r[8],"advance_currency":r[9],"start_date":str(r[10]) if r[10] else None,"end_date":str(r[11]) if r[11] else None} for r in rows]
 
 class ProjectCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=200)
@@ -250,6 +252,8 @@ class ProjectCreate(BaseModel):
     parent_id: int | None = None
     budget_currency: str = Field("XOF", pattern=r'^[A-Z]{3}$')
     advance_currency: str = Field("XOF", pattern=r'^[A-Z]{3}$')
+    start_date: str | None = Field(None, pattern=r'^\d{4}-\d{2}-\d{2}$')
+    end_date: str | None = Field(None, pattern=r'^\d{4}-\d{2}-\d{2}$')
 
     @field_validator('name')
     @classmethod
@@ -341,10 +345,10 @@ def create_project(payload: ProjectCreate, user=Depends(get_current_user)):
     conn = get_conn()
     cur = conn.cursor()
     cur.execute("""
-        INSERT INTO projects (name, category, budget_initial_xof, advance_xof, status, parent_id, budget_currency, advance_currency)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+        INSERT INTO projects (name, category, budget_initial_xof, advance_xof, status, parent_id, budget_currency, advance_currency, start_date, end_date)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         RETURNING id
-    """, (payload.name, payload.category, payload.budget_initial_xof, payload.advance_xof, payload.status, payload.parent_id, payload.budget_currency, payload.advance_currency))
+    """, (payload.name, payload.category, payload.budget_initial_xof, payload.advance_xof, payload.status, payload.parent_id, payload.budget_currency, payload.advance_currency, payload.start_date, payload.end_date))
     project_id = cur.fetchone()[0]
     cur.execute("INSERT INTO project_members(project_id,user_id,role) VALUES (%s,%s,'owner') ON CONFLICT DO NOTHING",
                 (project_id, user["user_id"]))
@@ -353,19 +357,20 @@ def create_project(payload: ProjectCreate, user=Depends(get_current_user)):
     return {"id":project_id,"name":payload.name,"category":payload.category,
             "budget_initial_xof":float(payload.budget_initial_xof),"advance_xof":float(payload.advance_xof),
             "remaining_xof":float(payload.budget_initial_xof - payload.advance_xof),"status":payload.status,
-            "parent_id":payload.parent_id,"budget_currency":payload.budget_currency,"advance_currency":payload.advance_currency}
+            "parent_id":payload.parent_id,"budget_currency":payload.budget_currency,"advance_currency":payload.advance_currency,
+            "start_date":payload.start_date,"end_date":payload.end_date}
 
 @app.get("/projects/{project_id}")
 def get_project(project_id:int, user=Depends(get_current_user)):
     require_project_access(project_id, user)
     conn = get_conn()
     cur = conn.cursor()
-    cur.execute("SELECT id,name,category,budget_initial_xof,advance_xof,remaining_xof,status,parent_id,budget_currency,advance_currency FROM projects WHERE id=%s", (project_id,))
+    cur.execute("SELECT id,name,category,budget_initial_xof,advance_xof,remaining_xof,status,parent_id,budget_currency,advance_currency,start_date,end_date FROM projects WHERE id=%s", (project_id,))
     row = cur.fetchone()
     conn.close()
     if not row:
         raise HTTPException(404, "Not found")
-    return {"id":row[0],"name":row[1],"category":row[2],"budget_initial_xof":float(row[3] or 0),"advance_xof":float(row[4] or 0),"remaining_xof":float(row[5] or 0),"status":row[6],"parent_id":row[7],"budget_currency":row[8],"advance_currency":row[9]}
+    return {"id":row[0],"name":row[1],"category":row[2],"budget_initial_xof":float(row[3] or 0),"advance_xof":float(row[4] or 0),"remaining_xof":float(row[5] or 0),"status":row[6],"parent_id":row[7],"budget_currency":row[8],"advance_currency":row[9],"start_date":str(row[10]) if row[10] else None,"end_date":str(row[11]) if row[11] else None}
 
 @app.get("/payment_methods")
 def list_payment_methods(user=Depends(get_current_user)):

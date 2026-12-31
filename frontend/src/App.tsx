@@ -33,7 +33,7 @@ function App() {
   const [globalSearch, setGlobalSearch] = useState('')
   const [tab, setTab] = useState<'dashboard'|'transactions'>('dashboard')
   const [showNewProject, setShowNewProject] = useState(false)
-  const [newProject, setNewProject] = useState({name:'', category:'', budget_initial_xof:0, advance_xof:0, parent_id:null, budget_currency:'XOF', advance_currency:'XOF'})
+  const [newProject, setNewProject] = useState({name:'', category:'', budget_initial_xof:0, advance_xof:0, parent_id:null, budget_currency:'XOF', advance_currency:'XOF', start_date:'', end_date:''})
   const [showNewTx, setShowNewTx] = useState(false)
   const [newTx, setNewTx] = useState({project_id:1, description:'', amount_xof:0, transaction_date:'', currency:'XOF', tags:'', transaction_type:'simple', recurrence_frequency:'', payment_method_id:null, payee_id:null})
   const [newTxFile, setNewTxFile] = useState<File|null>(null)
@@ -340,18 +340,20 @@ function App() {
                       <input placeholder="Nouvelle catégorie" value={newCategory} onChange={e=>setNewCategory(e.target.value)} className="border rounded p-2 flex-1"/>
                       <button type="button" onClick={()=>{ if(newCategory.trim() && !categories.includes(newCategory.trim())){ setCategories([...categories, newCategory.trim()]); setNewProject({...newProject, category:newCategory.trim()}); setNewCategory('') } }} className="px-3 py-1 rounded bg-slate-700 text-white">Ajouter</button>
                     </div>
-                    <input type="number" placeholder="Budget initial (ex: 500000)" title="Montant total prévu pour le projet" value={newProject.budget_initial_xof} onChange={e=>setNewProject({...newProject, budget_initial_xof:Number(e.target.value)})} className="border rounded p-2"/>
+                    <input type="number" placeholder="Montant total du projet (ex: 500000)" title="Montant total prévu pour le projet" value={newProject.budget_initial_xof} onChange={e=>setNewProject({...newProject, budget_initial_xof:Number(e.target.value)})} className="border rounded p-2"/>
                     <select value={newProject.budget_currency} onChange={e=>setNewProject({...newProject, budget_currency:e.target.value})} className="border rounded p-2">
                       <option value="XOF">XOF</option>
                       <option value="USD">USD</option>
                       <option value="EUR">EUR</option>
                     </select>
-                    <input type="number" placeholder="Avance (ex: 100000)" title="Montant déjà reçu/avancé" value={newProject.advance_xof} onChange={e=>setNewProject({...newProject, advance_xof:Number(e.target.value)})} className="border rounded p-2"/>
+                    <input type="number" placeholder="Montant déjà versé / avancé (ex: 100000)" title="Montant déjà reçu/avancé" value={newProject.advance_xof} onChange={e=>setNewProject({...newProject, advance_xof:Number(e.target.value)})} className="border rounded p-2"/>
                     <select value={newProject.advance_currency} onChange={e=>setNewProject({...newProject, advance_currency:e.target.value})} className="border rounded p-2">
                       <option value="XOF">XOF</option>
                       <option value="USD">USD</option>
                       <option value="EUR">EUR</option>
                     </select>
+                    <input type="date" placeholder="Date de début" title="Date de début du projet" value={newProject.start_date} onChange={e=>setNewProject({...newProject, start_date:e.target.value})} className="border rounded p-2"/>
+                    <input type="date" placeholder="Date de fin" title="Date de fin du projet" value={newProject.end_date} onChange={e=>setNewProject({...newProject, end_date:e.target.value})} className="border rounded p-2"/>
                     <select value={newProject.parent_id ?? ''} onChange={e=>setNewProject({...newProject, parent_id:e.target.value ? Number(e.target.value) : null})} className="border rounded p-2">
                       <option value="">Projet parent — aucun</option>
                       {projects.filter(p=>p.id !== newProject.parent_id).map(p=> <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -359,7 +361,7 @@ function App() {
                   </div>
                   <button onClick={async()=>{
                     const r = await fetch('https://api.budget.local/projects',{method:'POST',headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`}, body:JSON.stringify(newProject)})
-                    if(r.ok){ setShowNewProject(false); setNewProject({name:'', category:'', budget_initial_xof:0, advance_xof:0, parent_id:null, budget_currency:'XOF', advance_currency:'XOF'}); fetch('https://api.budget.local/projects',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setProjects) }
+                    if(r.ok){ setShowNewProject(false); setNewProject({name:'', category:'', budget_initial_xof:0, advance_xof:0, parent_id:null, budget_currency:'XOF', advance_currency:'XOF', start_date:'', end_date:''}); fetch('https://api.budget.local/projects',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setProjects) }
                     else alert('Erreur création')
                   }} className="mt-2 bg-slate-900 text-white px-4 py-2 rounded">Créer projet</button>
                 </div>
