@@ -381,7 +381,8 @@ function App() {
                       <div className={pct>=80 ? 'h-2 bg-red-500' : pct>=60 ? 'h-2 bg-yellow-500' : 'h-2 bg-blue-500'} style={{width: `${pct}%`}}></div>
                     </div>
                     <div className="text-right text-xs mt-1 mb-2">{pct}% utilisé {pct>=80 && <span className="text-red-600 font-semibold">⚠️ Alerte budget proche limite</span>} {pct>=60 && pct<80 && <span className="text-yellow-600">⚠️ Budget à surveiller</span>}</div>
-                    <div className="flex gap-2 items-center">
+                    <div className="flex gap-2 items-center flex-wrap">
+                      <button onClick={()=>{ setTxSearch(p.name); setTab('transactions') }} className="text-xs bg-slate-900 text-white px-2 py-1 rounded">Voir transactions</button>
                       <input type="file" onChange={e=>setProjectFiles(prev=>({...prev, [p.id]: e.target.files?.[0]||null}))} className="text-xs"/>
                       <button onClick={async()=>{ if(!projFile) return; const form=new FormData(); form.append('file', projFile); const r=await fetch(`https://api.budget.local/projects/${p.id}/document`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form}); if(r.ok){ alert('Document uploadé'); setProjectFiles(prev=>({...prev, [p.id]: null})) } else alert('Erreur upload') }} className="text-xs bg-slate-700 text-white px-2 py-1 rounded">Uploader doc</button>
                     </div>
