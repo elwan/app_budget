@@ -399,22 +399,38 @@ def list_payees(user=Depends(get_current_user)):
     return [{"id":r[0],"name":r[1]} for r in rows]
 
 @app.get("/transactions")
-def list_transactions(user=Depends(get_current_user)):
+def list_transactions(project_id: int | None = None, user=Depends(get_current_user)):
     conn = get_conn()
     cur = conn.cursor()
-    cur.execute("""
-        SELECT t.id, t.description, t.amount_original, t.currency_original, t.amount_xof, t.transaction_date, t.tags, t.transaction_type, t.recurrence_frequency, t.payment_method_id, pmtd.name, t.payee_id, pye.name, p.name, COALESCE(t.funding_source, p.funding_source)
-        FROM transactions t
-        JOIN projects p ON p.id=t.project_id
-        JOIN project_members pm ON pm.project_id=p.id
-        LEFT JOIN payment_methods pmtd ON pmtd.id = t.payment_method_id
-        LEFT JOIN payees pye ON pye.id = t.payee_id
-        WHERE pm.user_id=%s
-        ORDER BY t.transaction_date DESC
-    """, (user["user_id"],))
+    if project_id is not None:
+        require_project_access(project_id, user)
+        cur.execute("""
+            SELECT t.id, t.description, t.amount_original, t.currency_original, t.amount_xof, t.transaction_date, t.tags, t.transaction_type, t.recurrence_frequency, t.payment_method_id, pmtd.name, t.payee_id, pye.name, p.name, COALESCE(t.funding_source, p.funding_source), t.project_id
+            FROM transactions t
+            JOIN projects p ON p.id=t.project_id
+            LEFT JOIN payment_methods pmtd ON pmtd.id = t.payment_method_id
+            LEFT JOIN payees pye ON pye.id = t.payee_id
+            WHERE t.project_id=%s
+            ORDER BY t.transaction_date DESC
+        """, (project_id,))
+    else:
+        cur.execute("""
+            SELECT t.id, t.description, t.amount_original, t.currency_original, t.amount_xof, t.transaction_date, t.tags, t.transaction_type, t.recurrence_frequency, t.payment_method_id, pmtd.name, t.payee_id, pye.name, p.name, COALESCE(t.funding_source, p.funding_source), t.project_id
+            FROM transactions t
+            JOIN projects p ON p.id=t.project_id
+            JOIN project_members pm ON pm.project_id=p.id
+            LEFT JOIN payment_methods pmtd ON pmtd.id = t.payment_method_id
+            LEFT JOIN payees pye ON pye.id = t.payee_id
+            WHERE pm.user_id=%s
+            ORDER BY t.transaction_date DESC
+        """, (user["user_id"],))
     rows = cur.fetchall()
     conn.close()
-    return [{"id":r[0],"description":r[1],"amount_original":float(r[2] or 0),"currency_original":r[3],"amount_xof":float(r[4] or 0),"transaction_date":str(r[5]),"tags":r[6],"transaction_type":r[7],"recurrence_frequency":r[8],"payment_method_id":r[9],"payment_method_name":r[10],"payee_id":r[11],"payee_name":r[12],"project":r[13],"funding_source":r[14]} for r in rows]
+    return [{"id":r[0],"description":r[1],"amount_original":float(r[2] or 0),"currency_original":r[3],"amount_xof":float(r[4] or 0),"transaction_date":str(r[5]),"tags":r[6],"transaction_type":r[7],"recurrence_frequency":r[8],"payment_method_id":r[9],"payment_method_name":r[10],"payee_id":r[11],"payee_name":r[12],"project":r[13],"funding_source":r[14],"project_id":r[15]} for r in rows]
+
+@app.get("/projects/{project_id}/transactions")
+def list_project_transactions(project_id:int, user=Depends(get_current_user)):
+    return list_transactions(project_id=project_id, user=user)
 
 @app.get("/reports/summary")
 def summary(user=Depends(get_current_user)):

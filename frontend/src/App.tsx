@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LineChart, Line } from 'recharts'
 
 type Project = {id:number; name:string; category:string|null; budget_initial_xof:number; advance_xof:number; remaining_xof:number; status:string|null; parent_id?:number|null; budget_currency?:string; advance_currency?:string; start_date?:string|null; end_date?:string|null; funding_source?:string|null}
-type Transaction = {id:number; description:string; amount_original:number; currency_original:string; amount_xof:number; transaction_date:string; project:string; tags?:string[]; transaction_type?:string; recurrence_frequency?:string; payment_method_name?:string; payee_name?:string; funding_source?:string|null}
+type Transaction = {id:number; description:string; amount_original:number; currency_original:string; amount_xof:number; transaction_date:string; project:string; project_id?:number; tags?:string[]; transaction_type?:string; recurrence_frequency?:string; payment_method_name?:string; payee_name?:string; funding_source?:string|null}
 
 const DEFAULT_CATEGORIES = ['Logement','Alimentation','Transport','Santé','Éducation','Loisirs','Vêtements','Épargne/Investissement','Factures & Abonnements','Famille/Enfants','Voyages','Divers']
 
@@ -38,6 +38,7 @@ function App() {
   const [newTx, setNewTx] = useState({project_id:1, description:'', amount_xof:'', transaction_date:'', currency:'XOF', tags:'', transaction_type:'simple', recurrence_frequency:'', payment_method_id:null, payee_id:null, funding_source:''})
   const [newTxFile, setNewTxFile] = useState<File|null>(null)
   const [txSearch, setTxSearch] = useState('')
+  const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null)
   const [txDateFrom, setTxDateFrom] = useState('')
   const [txDateTo, setTxDateTo] = useState('')
   const [txAmountMin, setTxAmountMin] = useState('')
@@ -167,7 +168,8 @@ function App() {
     const min = txAmountMin ? Number(txAmountMin) : null
     const max = txAmountMax ? Number(txAmountMax) : null
     return transactions.filter(t=>{
-      const matches = t.description.toLowerCase().includes(q) || t.project.toLowerCase().includes(q) || (Array.isArray(t.tags) && t.tags.some(tag=>tag.toLowerCase().includes(q)))
+      if(selectedProjectId !== null && t.project_id !== selectedProjectId) return false
+      const matches = !q || t.description.toLowerCase().includes(q) || t.project.toLowerCase().includes(q) || (Array.isArray(t.tags) && t.tags.some(tag=>tag.toLowerCase().includes(q)))
       if(!matches) return false
       if(txDateFrom && t.transaction_date < txDateFrom) return false
       if(txDateTo && t.transaction_date > txDateTo) return false
@@ -175,7 +177,7 @@ function App() {
       if(max !== null && t.amount_xof > max) return false
       return true
     })
-  }, [transactions, txSearch, globalSearch, txDateFrom, txDateTo, txAmountMin, txAmountMax])
+  }, [transactions, txSearch, globalSearch, selectedProjectId, txDateFrom, txDateTo, txAmountMin, txAmountMax])
   const pagedTx = useMemo(()=>{
     const start = (txPage-1)*pageSize
     return filteredTx.slice(start, start+pageSize)
@@ -394,7 +396,7 @@ function App() {
                     </div>
                     <div className="text-right text-xs mt-1 mb-2">{pct}% utilisé {pct>=80 && <span className="text-red-600 font-semibold">⚠️ Alerte budget proche limite</span>} {pct>=60 && pct<80 && <span className="text-yellow-600">⚠️ Budget à surveiller</span>}</div>
                     <div className="flex gap-2 items-center flex-wrap">
-                      <button onClick={()=>{ setTxSearch(p.name); setTab('transactions') }} className="text-xs bg-slate-900 text-white px-2 py-1 rounded">Voir transactions</button>
+                      <button onClick={()=>{ setSelectedProjectId(p.id); setTxSearch(''); setTab('transactions') }} className="text-xs bg-slate-900 text-white px-2 py-1 rounded">Voir transactions</button>
                       <input type="file" onChange={e=>setProjectFiles(prev=>({...prev, [p.id]: e.target.files?.[0]||null}))} className="text-xs"/>
                       <button onClick={async()=>{ if(!projFile) return; const form=new FormData(); form.append('file', projFile); const r=await fetch(`https://api.budget.local/projects/${p.id}/document`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form}); if(r.ok){ alert('Document uploadé'); setProjectFiles(prev=>({...prev, [p.id]: null})) } else alert('Erreur upload') }} className="text-xs bg-slate-700 text-white px-2 py-1 rounded">Uploader doc</button>
                     </div>
@@ -405,6 +407,7 @@ function App() {
           ) : (
             <>
               <h2 className="text-2xl font-bold mb-4">Transactions</h2>
+              {selectedProjectId !== null && <div className="bg-blue-100 border border-blue-400 text-blue-800 p-2 rounded mb-3 text-sm">Filtré par projet : <strong>{projects.find(p=>p.id===selectedProjectId)?.name}</strong> (ID {selectedProjectId}) <button onClick={()=>setSelectedProjectId(null)} className="ml-2 px-2 py-0.5 bg-blue-700 text-white rounded">Effacer le filtre</button></div>}
               <div className="flex gap-2 mb-3 items-center flex-wrap">
                 <input placeholder="Filtrer description / projet" value={txSearch} onChange={e=>setTxSearch(e.target.value)} className="border rounded p-2 flex-1 min-w-[200px]"/>
                 <input type="date" value={txDateFrom} onChange={e=>setTxDateFrom(e.target.value)} className="border rounded p-2"/>
