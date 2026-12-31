@@ -33,6 +33,8 @@
 - [x] v1.9.2 : Barre progression globale budget, badge devise transactions, badge nombre sous-projets et indentation visuelle
 - [x] v1.10.0 : Recherche globale header, export comptable CSV amélioré, renforcement sécurité inputs
 - [x] v1.11.0 : Alertes budget proche limite (60%/80%)
+- [x] v1.12.0 : Export comptable Excel avec résumé par catégorie
+- [x] v1.13.0 : Endpoint `/reports/alerts` et bannière alertes budget Dashboard
 
 ## Phase 5 - Mobile
 - [x] Expo React Native scaffold

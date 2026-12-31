@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.13.0 - 2026-12-31
+### Ajouts
+- Endpoint `/reports/alerts` et bannière alertes budget sur le Dashboard
+
+## v1.12.0 - 2026-12-27
+### Ajouts
+- Export comptable Excel `/reports/accounting.xlsx` avec résumé par catégorie
+
 ## v1.11.0 - 2026-12-27
 ### Ajouts
 - Alertes budget proche limite : barre colorée (bleu/jaune/rouge) et messages à 60% et 80%
