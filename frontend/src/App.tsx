@@ -20,6 +20,7 @@ function App() {
   const [projects, setProjects] = useState<Project[]>([])
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [summary, setSummary] = useState({total_budget:0,total_spent:0,deficit:0})
+  const [alerts, setAlerts] = useState<any[]>([])
   const [token, setToken] = useState('')
   const [file, setFile] = useState<File|null>(null)
   const [selectedTid, setSelectedTid] = useState<number>(1)
@@ -71,6 +72,7 @@ function App() {
     }
     fetch('https://api.budget.local/projects',{headers}).then(r=>{updateRate(r); return r.json()}).then(setProjects)
     fetch('https://api.budget.local/reports/summary',{headers}).then(r=>{updateRate(r); return r.json()}).then(setSummary)
+    fetch('https://api.budget.local/reports/alerts',{headers}).then(r=> r.ok ? r.json() : {alerts:[]}).then(d=>setAlerts(d.alerts||[]))
     fetch('https://api.budget.local/transactions',{headers}).then(r=>{updateRate(r); return r.json()}).then(setTransactions)
     fetch('https://api.budget.local/payment_methods',{headers}).then(r=> r.ok ? r.json() : []).then(setPaymentMethods)
     fetch('https://api.budget.local/payees',{headers}).then(r=> r.ok ? r.json() : []).then(setPayees)
@@ -238,6 +240,7 @@ function App() {
                   </div>
                 ))}
               </div>
+              {alerts.length>0 && <div className="bg-yellow-100 border border-yellow-400 text-yellow-800 p-3 rounded mb-4"><strong>⚠️ Alertes budget</strong><ul className="text-sm mt-1">{alerts.map(a=><li key={a.project_id}>{a.name} – {a.pct}% utilisé ({a.level})</li>)}</ul></div>}
               <div className={dark ? 'bg-slate-800 rounded-xl shadow p-4 border border-slate-700 mb-6' : 'bg-white rounded-xl shadow p-4 border mb-6'}>
                 <h4 className="font-semibold mb-2">Progression globale budget</h4>
                 {(() => {

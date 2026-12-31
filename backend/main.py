@@ -414,6 +414,28 @@ def summary(user=Depends(get_current_user)):
     conn.close()
     return {"total_budget":float(total_budget),"total_spent":float(total_spent),"deficit":float(total_spent-total_budget)}
 
+@app.get("/reports/alerts")
+def budget_alerts(user=Depends(get_current_user)):
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("""
+        SELECT p.id, p.name, p.budget_initial_xof, COALESCE(SUM(t.amount_xof),0)
+        FROM projects p
+        JOIN project_members pm ON pm.project_id=p.id
+        LEFT JOIN transactions t ON t.project_id=p.id
+        WHERE pm.user_id=%s AND p.budget_initial_xof > 0
+        GROUP BY p.id, p.name, p.budget_initial_xof
+    """, (user["user_id"],))
+    alerts = []
+    for pid, name, budget, spent in cur.fetchall():
+        pct = round((float(spent)/float(budget))*100, 1)
+        if pct >= 80:
+            alerts.append({"project_id":pid, "name":name, "budget":float(budget), "spent":float(spent), "pct":pct, "level":"critical", "message":f"Budget proche limite: {pct}% utilise"})
+        elif pct >= 60:
+            alerts.append({"project_id":pid, "name":name, "budget":float(budget), "spent":float(spent), "pct":pct, "level":"warning", "message":f"Budget a surveiller: {pct}% utilise"})
+    conn.close()
+    return {"alerts": sorted(alerts, key=lambda a: -a["pct"])}
+
 @app.get("/reports/accounting")
 def accounting_export(user=Depends(get_current_user)):
     import csv, io
