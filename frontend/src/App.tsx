@@ -1,8 +1,8 @@
 import React, { useEffect, useState, useMemo } from 'react'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LineChart, Line } from 'recharts'
 
-type Project = {id:number; name:string; category:string|null; budget_initial_xof:number; advance_xof:number; remaining_xof:number; status:string|null; parent_id?:number|null; budget_currency?:string; advance_currency?:string}
-type Transaction = {id:number; description:string; amount_original:number; currency_original:string; amount_xof:number; transaction_date:string; project:string; tags?:string[]; transaction_type?:string; recurrence_frequency?:string; payment_method_name?:string; payee_name?:string}
+type Project = {id:number; name:string; category:string|null; budget_initial_xof:number; advance_xof:number; remaining_xof:number; status:string|null; parent_id?:number|null; budget_currency?:string; advance_currency?:string; start_date?:string|null; end_date?:string|null; funding_source?:string|null}
+type Transaction = {id:number; description:string; amount_original:number; currency_original:string; amount_xof:number; transaction_date:string; project:string; tags?:string[]; transaction_type?:string; recurrence_frequency?:string; payment_method_name?:string; payee_name?:string; funding_source?:string|null}
 
 const DEFAULT_CATEGORIES = ['Logement','Alimentation','Transport','Santé','Éducation','Loisirs','Vêtements','Épargne/Investissement','Factures & Abonnements','Famille/Enfants','Voyages','Divers']
 
@@ -33,9 +33,9 @@ function App() {
   const [globalSearch, setGlobalSearch] = useState('')
   const [tab, setTab] = useState<'dashboard'|'transactions'>('dashboard')
   const [showNewProject, setShowNewProject] = useState(false)
-  const [newProject, setNewProject] = useState({name:'', category:'', budget_initial_xof:0, advance_xof:0, parent_id:null, budget_currency:'XOF', advance_currency:'XOF', start_date:'', end_date:''})
+  const [newProject, setNewProject] = useState({name:'', category:'', budget_initial_xof:0, advance_xof:0, parent_id:null, budget_currency:'XOF', advance_currency:'XOF', start_date:'', end_date:'', funding_source:''})
   const [showNewTx, setShowNewTx] = useState(false)
-  const [newTx, setNewTx] = useState({project_id:1, description:'', amount_xof:0, transaction_date:'', currency:'XOF', tags:'', transaction_type:'simple', recurrence_frequency:'', payment_method_id:null, payee_id:null})
+  const [newTx, setNewTx] = useState({project_id:1, description:'', amount_xof:0, transaction_date:'', currency:'XOF', tags:'', transaction_type:'simple', recurrence_frequency:'', payment_method_id:null, payee_id:null, funding_source:''})
   const [newTxFile, setNewTxFile] = useState<File|null>(null)
   const [txSearch, setTxSearch] = useState('')
   const [txDateFrom, setTxDateFrom] = useState('')
@@ -354,6 +354,14 @@ function App() {
                     </select>
                     <input type="date" placeholder="Date de début" title="Date de début du projet" value={newProject.start_date} onChange={e=>setNewProject({...newProject, start_date:e.target.value})} className="border rounded p-2"/>
                     <input type="date" placeholder="Date de fin" title="Date de fin du projet" value={newProject.end_date} onChange={e=>setNewProject({...newProject, end_date:e.target.value})} className="border rounded p-2"/>
+                    <select value={newProject.funding_source} onChange={e=>setNewProject({...newProject, funding_source:e.target.value})} className="border rounded p-2" title="Source de financement du projet">
+                      <option value="">— Source de financement —</option>
+                      <option value="Salaire">Salaire</option>
+                      <option value="Epargne">Épargne</option>
+                      <option value="Don">Don</option>
+                      <option value="Revenu extra">Revenu extra</option>
+                      <option value="Autres">Autres</option>
+                    </select>
                     <select value={newProject.parent_id ?? ''} onChange={e=>setNewProject({...newProject, parent_id:e.target.value ? Number(e.target.value) : null})} className="border rounded p-2">
                       <option value="">Projet parent — aucun</option>
                       {projects.filter(p=>p.id !== newProject.parent_id).map(p=> <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -361,7 +369,7 @@ function App() {
                   </div>
                   <button onClick={async()=>{
                     const r = await fetch('https://api.budget.local/projects',{method:'POST',headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`}, body:JSON.stringify(newProject)})
-                    if(r.ok){ setShowNewProject(false); setNewProject({name:'', category:'', budget_initial_xof:0, advance_xof:0, parent_id:null, budget_currency:'XOF', advance_currency:'XOF', start_date:'', end_date:''}); fetch('https://api.budget.local/projects',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setProjects) }
+                    if(r.ok){ setShowNewProject(false); setNewProject({name:'', category:'', budget_initial_xof:0, advance_xof:0, parent_id:null, budget_currency:'XOF', advance_currency:'XOF', start_date:'', end_date:'', funding_source:''}); fetch('https://api.budget.local/projects',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setProjects) }
                     else alert('Erreur création')
                   }} className="mt-2 bg-slate-900 text-white px-4 py-2 rounded">Créer projet</button>
                 </div>
@@ -439,6 +447,14 @@ function App() {
                       <option value="">— Contrepartie —</option>
                       {payees.map(p=> <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
+                    <select value={newTx.funding_source} onChange={e=>setNewTx({...newTx, funding_source:e.target.value})} className="border rounded p-2" title="Source de financement (héritée du projet si vide)">
+                      <option value="">— Source financement (projet) —</option>
+                      <option value="Salaire">Salaire</option>
+                      <option value="Epargne">Épargne</option>
+                      <option value="Don">Don</option>
+                      <option value="Revenu extra">Revenu extra</option>
+                      <option value="Autres">Autres</option>
+                    </select>
                     <input type="file" onChange={e=>setNewTxFile(e.target.files?.[0]||null)} className="border rounded p-2 col-span-2"/>
                   </div>
                   <button onClick={async()=>{
@@ -453,7 +469,7 @@ function App() {
                         await fetch(`https://api.budget.local/transactions/${txId}/document`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form})
                       }
                       setShowNewTx(false)
-                      setNewTx({project_id:1, description:'', amount_xof:0, transaction_date:'', currency:'XOF', tags:'', transaction_type:'simple', recurrence_frequency:'', payment_method_id:null, payee_id:null})
+                      setNewTx({project_id:1, description:'', amount_xof:0, transaction_date:'', currency:'XOF', tags:'', transaction_type:'simple', recurrence_frequency:'', payment_method_id:null, payee_id:null, funding_source:''})
                       setNewTxFile(null)
                       fetch('https://api.budget.local/transactions',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setTransactions)
                     } else alert('Erreur création')

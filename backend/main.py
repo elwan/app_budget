@@ -147,6 +147,7 @@ class ProjectOut(BaseModel):
     advance_currency: str | None = "XOF"
     start_date: str | None = None
     end_date: str | None = None
+    funding_source: str | None = None
 
 @app.get("/health")
 def health():
@@ -234,14 +235,14 @@ def list_projects(user=Depends(get_current_user)):
     conn = get_conn()
     cur = conn.cursor()
     cur.execute("""
-        SELECT p.id,p.name,p.category,p.budget_initial_xof,p.advance_xof,p.remaining_xof,p.status,p.parent_id,p.budget_currency,p.advance_currency,p.start_date,p.end_date
+        SELECT p.id,p.name,p.category,p.budget_initial_xof,p.advance_xof,p.remaining_xof,p.status,p.parent_id,p.budget_currency,p.advance_currency,p.start_date,p.end_date,p.funding_source
         FROM projects p
         JOIN project_members pm ON pm.project_id=p.id
         WHERE pm.user_id=%s
     """, (user["user_id"],))
     rows = cur.fetchall()
     conn.close()
-    return [{"id":r[0],"name":r[1],"category":r[2],"budget_initial_xof":float(r[3] or 0),"advance_xof":float(r[4] or 0),"remaining_xof":float(r[5] or 0),"status":r[6],"parent_id":r[7],"budget_currency":r[8],"advance_currency":r[9],"start_date":str(r[10]) if r[10] else None,"end_date":str(r[11]) if r[11] else None} for r in rows]
+    return [{"id":r[0],"name":r[1],"category":r[2],"budget_initial_xof":float(r[3] or 0),"advance_xof":float(r[4] or 0),"remaining_xof":float(r[5] or 0),"status":r[6],"parent_id":r[7],"budget_currency":r[8],"advance_currency":r[9],"start_date":str(r[10]) if r[10] else None,"end_date":str(r[11]) if r[11] else None,"funding_source":r[12]} for r in rows]
 
 class ProjectCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=200)
@@ -254,6 +255,7 @@ class ProjectCreate(BaseModel):
     advance_currency: str = Field("XOF", pattern=r'^[A-Z]{3}$')
     start_date: str | None = Field(None, pattern=r'^\d{4}-\d{2}-\d{2}$')
     end_date: str | None = Field(None, pattern=r'^\d{4}-\d{2}-\d{2}$')
+    funding_source: str | None = Field(None, pattern=r'^(Salaire|Epargne|Don|Revenu extra|Autres)$')
 
     @field_validator('name')
     @classmethod
@@ -273,6 +275,7 @@ class TransactionCreate(BaseModel):
     recurrence_frequency: str | None = Field(None, pattern=r'^(weekly|monthly|annual)$')
     payment_method_id: int | None = None
     payee_id: int | None = None
+    funding_source: str | None = Field(None, pattern=r'^(Salaire|Epargne|Don|Revenu extra|Autres)$')
 
     @field_validator('description')
     @classmethod
@@ -323,11 +326,16 @@ def create_transaction(payload: TransactionCreate, user=Depends(get_current_user
     amount_xof = convert_to_xof(amount_original, currency)
     conn = get_conn()
     cur = conn.cursor()
+    funding_source = payload.funding_source
+    if not funding_source:
+        cur.execute("SELECT funding_source FROM projects WHERE id=%s", (payload.project_id,))
+        row = cur.fetchone()
+        funding_source = row[0] if row else None
     cur.execute("""
-        INSERT INTO transactions (project_id, description, amount_original, currency_original, amount_xof, transaction_date, tags, transaction_type, recurrence_frequency, payment_method_id, payee_id)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        INSERT INTO transactions (project_id, description, amount_original, currency_original, amount_xof, transaction_date, tags, transaction_type, recurrence_frequency, payment_method_id, payee_id, funding_source)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         RETURNING id
-    """, (payload.project_id, payload.description, amount_original, currency, amount_xof, payload.transaction_date, payload.tags, payload.transaction_type, payload.recurrence_frequency, payload.payment_method_id, payload.payee_id))
+    """, (payload.project_id, payload.description, amount_original, currency, amount_xof, payload.transaction_date, payload.tags, payload.transaction_type, payload.recurrence_frequency, payload.payment_method_id, payload.payee_id, funding_source))
     tx_id = cur.fetchone()[0]
     conn.commit()
     conn.close()
@@ -335,7 +343,7 @@ def create_transaction(payload: TransactionCreate, user=Depends(get_current_user
             "amount_original":amount_original, "currency_original":currency,
             "amount_xof":amount_xof, "transaction_date":payload.transaction_date, "tags":payload.tags,
             "transaction_type":payload.transaction_type, "recurrence_frequency":payload.recurrence_frequency,
-            "payment_method_id":payload.payment_method_id, "payee_id":payload.payee_id}
+            "payment_method_id":payload.payment_method_id, "payee_id":payload.payee_id, "funding_source":funding_source}
 
 @app.post("/projects", response_model=ProjectOut)
 def create_project(payload: ProjectCreate, user=Depends(get_current_user)):
@@ -345,10 +353,10 @@ def create_project(payload: ProjectCreate, user=Depends(get_current_user)):
     conn = get_conn()
     cur = conn.cursor()
     cur.execute("""
-        INSERT INTO projects (name, category, budget_initial_xof, advance_xof, status, parent_id, budget_currency, advance_currency, start_date, end_date)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        INSERT INTO projects (name, category, budget_initial_xof, advance_xof, status, parent_id, budget_currency, advance_currency, start_date, end_date, funding_source)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         RETURNING id
-    """, (payload.name, payload.category, payload.budget_initial_xof, payload.advance_xof, payload.status, payload.parent_id, payload.budget_currency, payload.advance_currency, payload.start_date, payload.end_date))
+    """, (payload.name, payload.category, payload.budget_initial_xof, payload.advance_xof, payload.status, payload.parent_id, payload.budget_currency, payload.advance_currency, payload.start_date, payload.end_date, payload.funding_source))
     project_id = cur.fetchone()[0]
     cur.execute("INSERT INTO project_members(project_id,user_id,role) VALUES (%s,%s,'owner') ON CONFLICT DO NOTHING",
                 (project_id, user["user_id"]))
@@ -358,19 +366,19 @@ def create_project(payload: ProjectCreate, user=Depends(get_current_user)):
             "budget_initial_xof":float(payload.budget_initial_xof),"advance_xof":float(payload.advance_xof),
             "remaining_xof":float(payload.budget_initial_xof - payload.advance_xof),"status":payload.status,
             "parent_id":payload.parent_id,"budget_currency":payload.budget_currency,"advance_currency":payload.advance_currency,
-            "start_date":payload.start_date,"end_date":payload.end_date}
+            "start_date":payload.start_date,"end_date":payload.end_date,"funding_source":payload.funding_source}
 
 @app.get("/projects/{project_id}")
 def get_project(project_id:int, user=Depends(get_current_user)):
     require_project_access(project_id, user)
     conn = get_conn()
     cur = conn.cursor()
-    cur.execute("SELECT id,name,category,budget_initial_xof,advance_xof,remaining_xof,status,parent_id,budget_currency,advance_currency,start_date,end_date FROM projects WHERE id=%s", (project_id,))
+    cur.execute("SELECT id,name,category,budget_initial_xof,advance_xof,remaining_xof,status,parent_id,budget_currency,advance_currency,start_date,end_date,funding_source FROM projects WHERE id=%s", (project_id,))
     row = cur.fetchone()
     conn.close()
     if not row:
         raise HTTPException(404, "Not found")
-    return {"id":row[0],"name":row[1],"category":row[2],"budget_initial_xof":float(row[3] or 0),"advance_xof":float(row[4] or 0),"remaining_xof":float(row[5] or 0),"status":row[6],"parent_id":row[7],"budget_currency":row[8],"advance_currency":row[9],"start_date":str(row[10]) if row[10] else None,"end_date":str(row[11]) if row[11] else None}
+    return {"id":row[0],"name":row[1],"category":row[2],"budget_initial_xof":float(row[3] or 0),"advance_xof":float(row[4] or 0),"remaining_xof":float(row[5] or 0),"status":row[6],"parent_id":row[7],"budget_currency":row[8],"advance_currency":row[9],"start_date":str(row[10]) if row[10] else None,"end_date":str(row[11]) if row[11] else None,"funding_source":row[12]}
 
 @app.get("/payment_methods")
 def list_payment_methods(user=Depends(get_current_user)):
@@ -395,7 +403,7 @@ def list_transactions(user=Depends(get_current_user)):
     conn = get_conn()
     cur = conn.cursor()
     cur.execute("""
-        SELECT t.id, t.description, t.amount_original, t.currency_original, t.amount_xof, t.transaction_date, t.tags, t.transaction_type, t.recurrence_frequency, t.payment_method_id, pmtd.name, t.payee_id, pye.name, p.name
+        SELECT t.id, t.description, t.amount_original, t.currency_original, t.amount_xof, t.transaction_date, t.tags, t.transaction_type, t.recurrence_frequency, t.payment_method_id, pmtd.name, t.payee_id, pye.name, p.name, COALESCE(t.funding_source, p.funding_source)
         FROM transactions t
         JOIN projects p ON p.id=t.project_id
         JOIN project_members pm ON pm.project_id=p.id
@@ -406,7 +414,7 @@ def list_transactions(user=Depends(get_current_user)):
     """, (user["user_id"],))
     rows = cur.fetchall()
     conn.close()
-    return [{"id":r[0],"description":r[1],"amount_original":float(r[2] or 0),"currency_original":r[3],"amount_xof":float(r[4] or 0),"transaction_date":str(r[5]),"tags":r[6],"transaction_type":r[7],"recurrence_frequency":r[8],"payment_method_id":r[9],"payment_method_name":r[10],"payee_id":r[11],"payee_name":r[12],"project":r[13]} for r in rows]
+    return [{"id":r[0],"description":r[1],"amount_original":float(r[2] or 0),"currency_original":r[3],"amount_xof":float(r[4] or 0),"transaction_date":str(r[5]),"tags":r[6],"transaction_type":r[7],"recurrence_frequency":r[8],"payment_method_id":r[9],"payment_method_name":r[10],"payee_id":r[11],"payee_name":r[12],"project":r[13],"funding_source":r[14]} for r in rows]
 
 @app.get("/reports/summary")
 def summary(user=Depends(get_current_user)):
