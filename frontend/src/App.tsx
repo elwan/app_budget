@@ -33,9 +33,9 @@ function App() {
   const [globalSearch, setGlobalSearch] = useState('')
   const [tab, setTab] = useState<'dashboard'|'transactions'>('dashboard')
   const [showNewProject, setShowNewProject] = useState(false)
-  const [newProject, setNewProject] = useState({name:'', category:'', budget_initial_xof:0, advance_xof:0, parent_id:null, budget_currency:'XOF', advance_currency:'XOF', start_date:'', end_date:'', funding_source:''})
+  const [newProject, setNewProject] = useState({name:'', category:'', budget_initial_xof:'', advance_xof:'', parent_id:null, budget_currency:'XOF', advance_currency:'XOF', start_date:'', end_date:'', funding_source:''})
   const [showNewTx, setShowNewTx] = useState(false)
-  const [newTx, setNewTx] = useState({project_id:1, description:'', amount_xof:0, transaction_date:'', currency:'XOF', tags:'', transaction_type:'simple', recurrence_frequency:'', payment_method_id:null, payee_id:null, funding_source:''})
+  const [newTx, setNewTx] = useState({project_id:1, description:'', amount_xof:'', transaction_date:'', currency:'XOF', tags:'', transaction_type:'simple', recurrence_frequency:'', payment_method_id:null, payee_id:null, funding_source:''})
   const [newTxFile, setNewTxFile] = useState<File|null>(null)
   const [txSearch, setTxSearch] = useState('')
   const [txDateFrom, setTxDateFrom] = useState('')
@@ -340,20 +340,20 @@ function App() {
                       <input placeholder="Nouvelle catégorie" value={newCategory} onChange={e=>setNewCategory(e.target.value)} className="border rounded p-2 flex-1"/>
                       <button type="button" onClick={()=>{ if(newCategory.trim() && !categories.includes(newCategory.trim())){ setCategories([...categories, newCategory.trim()]); setNewProject({...newProject, category:newCategory.trim()}); setNewCategory('') } }} className="px-3 py-1 rounded bg-slate-700 text-white">Ajouter</button>
                     </div>
-                    <input type="number" placeholder="Montant total du projet (ex: 500000)" title="Montant total prévu pour le projet" value={newProject.budget_initial_xof} onChange={e=>setNewProject({...newProject, budget_initial_xof:Number(e.target.value)})} className="border rounded p-2"/>
+                    <input type="number" placeholder="Montant total du projet (ex: 500000)" title="Montant total prévu pour le projet" value={newProject.budget_initial_xof} onChange={e=>setNewProject({...newProject, budget_initial_xof:e.target.value})} className="border rounded p-2"/>
                     <select value={newProject.budget_currency} onChange={e=>setNewProject({...newProject, budget_currency:e.target.value})} className="border rounded p-2">
                       <option value="XOF">XOF</option>
                       <option value="USD">USD</option>
                       <option value="EUR">EUR</option>
                     </select>
-                    <input type="number" placeholder="Montant déjà versé / avancé (ex: 100000)" title="Montant déjà reçu/avancé" value={newProject.advance_xof} onChange={e=>setNewProject({...newProject, advance_xof:Number(e.target.value)})} className="border rounded p-2"/>
+                    <input type="number" placeholder="Montant déjà versé / avancé (ex: 100000)" title="Montant déjà reçu/avancé" value={newProject.advance_xof} onChange={e=>setNewProject({...newProject, advance_xof:e.target.value})} className="border rounded p-2"/>
                     <select value={newProject.advance_currency} onChange={e=>setNewProject({...newProject, advance_currency:e.target.value})} className="border rounded p-2">
                       <option value="XOF">XOF</option>
                       <option value="USD">USD</option>
                       <option value="EUR">EUR</option>
                     </select>
-                    <input type="date" placeholder="Date de début" title="Date de début du projet" value={newProject.start_date} onChange={e=>setNewProject({...newProject, start_date:e.target.value})} className="border rounded p-2"/>
-                    <input type="date" placeholder="Date de fin" title="Date de fin du projet" value={newProject.end_date} onChange={e=>setNewProject({...newProject, end_date:e.target.value})} className="border rounded p-2"/>
+                    <input type="date" aria-label="Date de début" placeholder="Date de début" title="Date de début du projet" value={newProject.start_date} onChange={e=>setNewProject({...newProject, start_date:e.target.value})} className="border rounded p-2"/>
+                    <input type="date" aria-label="Date de fin" placeholder="Date de fin" title="Date de fin du projet" value={newProject.end_date} onChange={e=>setNewProject({...newProject, end_date:e.target.value})} className="border rounded p-2"/>
                     <select value={newProject.funding_source} onChange={e=>setNewProject({...newProject, funding_source:e.target.value})} className="border rounded p-2" title="Source de financement du projet">
                       <option value="">— Source de financement —</option>
                       <option value="Salaire">Salaire</option>
@@ -367,9 +367,11 @@ function App() {
                       {projects.filter(p=>p.id !== newProject.parent_id).map(p=> <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
                   </div>
+                  <p className="text-xs opacity-70 mt-2">Montant total = budget prévu • Montant déjà versé = avance déjà reçue • Dates de début/fin au format JJ/MM/AAAA</p>
                   <button onClick={async()=>{
-                    const r = await fetch('https://api.budget.local/projects',{method:'POST',headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`}, body:JSON.stringify(newProject)})
-                    if(r.ok){ setShowNewProject(false); setNewProject({name:'', category:'', budget_initial_xof:0, advance_xof:0, parent_id:null, budget_currency:'XOF', advance_currency:'XOF', start_date:'', end_date:'', funding_source:''}); fetch('https://api.budget.local/projects',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setProjects) }
+                    const payload = {...newProject, budget_initial_xof:Number(newProject.budget_initial_xof||0), advance_xof:Number(newProject.advance_xof||0), start_date:newProject.start_date||null, end_date:newProject.end_date||null, funding_source:newProject.funding_source||null}
+                    const r = await fetch('https://api.budget.local/projects',{method:'POST',headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`}, body:JSON.stringify(payload)})
+                    if(r.ok){ setShowNewProject(false); setNewProject({name:'', category:'', budget_initial_xof:'', advance_xof:'', parent_id:null, budget_currency:'XOF', advance_currency:'XOF', start_date:'', end_date:'', funding_source:''}); fetch('https://api.budget.local/projects',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setProjects) }
                     else alert('Erreur création')
                   }} className="mt-2 bg-slate-900 text-white px-4 py-2 rounded">Créer projet</button>
                 </div>
@@ -421,7 +423,7 @@ function App() {
                       {projects.map(p=> <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
                     <input placeholder="Description" title="Description détaillée de la dépense ou recette" value={newTx.description} onChange={e=>setNewTx({...newTx, description:e.target.value})} className="border rounded p-2"/>
-                    <input type="number" placeholder="Montant de la dépense (ex: 25000)" title="Montant de la dépense dans la devise sélectionnée. Sera enregistré en XOF pour le reporting." value={newTx.amount_xof} onChange={e=>setNewTx({...newTx, amount_xof:Number(e.target.value)})} className="border rounded p-2"/>
+                    <input type="number" placeholder="Montant de la dépense (ex: 25000)" title="Montant de la dépense dans la devise sélectionnée. Sera enregistré en XOF pour le reporting." value={newTx.amount_xof} onChange={e=>setNewTx({...newTx, amount_xof:e.target.value})} className="border rounded p-2"/>
                     <select value={newTx.currency} title="Devise de la transaction, le montant sera converti en XOF pour le reporting" onChange={e=>setNewTx({...newTx, currency:e.target.value})} className="border rounded p-2">
                       <option value="XOF">XOF</option>
                       <option value="USD">USD</option>
@@ -458,7 +460,7 @@ function App() {
                     <input type="file" onChange={e=>setNewTxFile(e.target.files?.[0]||null)} className="border rounded p-2 col-span-2"/>
                   </div>
                   <button onClick={async()=>{
-                    const payload = {...newTx, tags: newTx.tags ? newTx.tags.split(',').map(t=>t.trim()).filter(Boolean) : []}
+                    const payload = {...newTx, amount_xof:Number(newTx.amount_xof||0), funding_source:newTx.funding_source||null, tags: newTx.tags ? newTx.tags.split(',').map(t=>t.trim()).filter(Boolean) : []}
                     const r = await fetch('https://api.budget.local/transactions',{method:'POST',headers:{'Content-Type':'application/json', Authorization:`Bearer ${token}`}, body:JSON.stringify(payload)})
                     if(r.ok){
                       const created = await r.json()
@@ -469,7 +471,7 @@ function App() {
                         await fetch(`https://api.budget.local/transactions/${txId}/document`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form})
                       }
                       setShowNewTx(false)
-                      setNewTx({project_id:1, description:'', amount_xof:0, transaction_date:'', currency:'XOF', tags:'', transaction_type:'simple', recurrence_frequency:'', payment_method_id:null, payee_id:null, funding_source:''})
+                      setNewTx({project_id:1, description:'', amount_xof:'', transaction_date:'', currency:'XOF', tags:'', transaction_type:'simple', recurrence_frequency:'', payment_method_id:null, payee_id:null, funding_source:''})
                       setNewTxFile(null)
                       fetch('https://api.budget.local/transactions',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json()).then(setTransactions)
                     } else alert('Erreur création')
