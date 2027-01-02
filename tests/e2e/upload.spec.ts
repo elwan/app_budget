@@ -1,9 +1,11 @@
 import { test, expect } from '@playwright/test';
 
 test('frontend upload facture flow', async ({ page }) => {
-  await page.route('https://api.budget.local/**', async route => {
+  // En mode test, l'API est appelée via le chemin relatif '/api' (proxy
+  // Vite vers backend:8000) ; api.budget.local n'est utilisé qu'hors test.
+  await page.route('**/api/**', async route => {
     const req = route.request();
-    const path = new URL(req.url()).pathname;
+    const path = new URL(req.url()).pathname.replace(/^\/api/, '') || '/';
     const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'authorization, content-type' };
     let json: any = [];
     if (path === '/auth/login') json = { access_token: 'test-token' };
@@ -15,8 +17,11 @@ test('frontend upload facture flow', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Transactions', exact: true }).click();
   await page.getByRole('button', { name: 'Nouvelle transaction' }).click();
-  await expect(page.locator('select').first()).toContainText('Test');
-  await page.locator('select').first().selectOption('1');
+  // Le premier <select> de la page est la période de l'en-tête ; on cible
+  // le sélecteur de projet par son contenu, pas par sa position.
+  const projectSelect = page.locator('select').filter({ hasText: 'Test' }).first();
+  await expect(projectSelect).toContainText('Test');
+  await projectSelect.selectOption('1');
   await page.getByPlaceholder('Description', { exact: true }).fill('facture test');
   await page.getByPlaceholder('Montant de la dépense').fill('100');
   await page.locator('input[type=date]').last().fill('2026-01-01');

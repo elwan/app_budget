@@ -12,7 +12,7 @@ def test_register_success(mock_get_conn):
     mock_conn.cursor.return_value = mock_cur
     mock_get_conn.return_value = mock_conn
 
-    payload = {"email": "u@test.com", "password": "pass123", "full_name": "U"}
+    payload = {"email": "u@test.com", "password": "pass1234", "full_name": "U"}
     r = client.post("/auth/register", json=payload)
     assert r.status_code == 200
     assert "access_token" in r.json()
